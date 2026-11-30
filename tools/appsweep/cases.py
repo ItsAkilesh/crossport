@@ -110,8 +110,9 @@ def filesystem_tools() -> list[dict]:
 def all_cases() -> list[dict]:
     from cases_more import more_cases
     from cases_third import third_cases
+    from cases_fourth import fourth_cases
 
-    return calculators() + archivers() + text_tools() + data_and_scripting() + filesystem_tools() + more_cases() + third_cases()
+    return calculators() + archivers() + text_tools() + data_and_scripting() + filesystem_tools() + more_cases() + third_cases() + fourth_cases()
 
 
 if __name__ == "__main__":

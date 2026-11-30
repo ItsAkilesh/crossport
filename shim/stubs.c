@@ -206,6 +206,10 @@ STUB_ZERO(syncfs)
 STUB_ZERO(personality)
 STUB_ZERO(posix_spawnattr_setsigmask)
 STUB_FAIL(msgget)
+STUB_FAIL(ether_hostton)
+STUB_FAIL(timer_delete)
+STUB_FAIL(sigwaitinfo)
+STUB_FAIL(posix_spawn_file_actions_addchdir_np)
 
 /* Found by the second application sweep (shells, perl, tmux, htop): databases that are empty, SysV message queues, pseudo-terminals and
  * scheduling calls that cannot work in a Windows process. */

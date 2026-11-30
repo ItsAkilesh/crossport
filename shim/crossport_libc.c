@@ -18,6 +18,9 @@
 #include "threads.h"
 #include "tls.h"
 
+/* libc_sweep4.c: records where the main thread's stack ends (__libc_stack_end). */
+void shim_stack_end_init(void);
+
 
 typedef int (SYSV *MainFn)(int, char **, char **);
 typedef void (SYSV *InitFn)(int, char **, char **);
@@ -230,6 +233,7 @@ EXPORT void crossport_start(const StartInfo *info)
     fd_init();
     stdio_init();
     env_init();
+    shim_stack_end_init();
     shim_apply_env_file();
     shim_start_session_bus();
     for (size_t i = 0; i < g_module_count; i++) {

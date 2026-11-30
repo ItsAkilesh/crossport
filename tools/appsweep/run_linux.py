@@ -20,9 +20,11 @@ import tempfile
 SHIM_PROVIDED = {"libc.so.6", "libm.so.6", "libdl.so.2", "libpthread.so.0", "librt.so.1"}
 TIMEOUT_SECONDS = 30
 FIXED_MTIME = 1700000000
-DATA_DIRECTORIES = ["share/xml", "share/sgml", "share/ghostscript", "share/poppler", "share/units", "share/figlet", "share/misc", "share/file", "share/perl", "share/perl5", "share/git-core", "lib/x86_64-linux-gnu/perl",
+DATA_DIRECTORIES = ["share/gnuplot", "lib/gnuplot", "share/tcltk", "share/fish", "share/cmake-3.28", "lib/ruby", "lib/x86_64-linux-gnu/ruby",
+                    "share/rubygems-integration", "share/terminfo", "share/xml", "share/sgml", "share/ghostscript", "share/poppler", "share/units", "share/figlet", "share/misc", "share/file", "share/perl", "share/perl5", "share/git-core", "lib/x86_64-linux-gnu/perl",
                     "lib/x86_64-linux-gnu/perl-base", "lib/x86_64-linux-gnu/graphviz", "share/graphviz", "share/ImageMagick-6", "lib/git-core"]
 # under /usr: data the staged programs read at run time
+ROOT_DIRECTORIES = ["lib/terminfo", "etc/terminfo", "etc/fish", "etc/gnuplot"]  # under /: the overlay also covers /lib and /etc
 DATA_FILES = [("/usr/lib/file/magic.mgc", "usr/share/misc/magic.mgc"), ("/usr/lib/file/magic.mgc", "usr/lib/file/magic.mgc")]
 ENVIRONMENT = {"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8", "TERM": "dumb", "TZ": "UTC"}
 
@@ -51,6 +53,9 @@ def stage_data(out_dir: str) -> None:
         source = f"/usr/{name}"
         if os.path.isdir(source):
             shutil.copytree(source, f"{out_dir}/appdir/usr/{name}", symlinks=False, dirs_exist_ok=True, ignore_dangling_symlinks=True)
+    for name in ROOT_DIRECTORIES:
+        if os.path.isdir(f"/{name}"):
+            shutil.copytree(f"/{name}", f"{out_dir}/appdir/{name}", symlinks=False, dirs_exist_ok=True, ignore_dangling_symlinks=True)
     for source, relative in DATA_FILES:
         if os.path.exists(source):
             os.makedirs(os.path.dirname(f"{out_dir}/appdir/{relative}"), exist_ok=True)

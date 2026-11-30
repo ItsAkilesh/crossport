@@ -5,6 +5,14 @@ being worked on. A feature commit that adds user-visible capability (a new flag,
 that runs) bumps the patch number; a fix does not. The version lives in `translator/Cargo.toml` and is
 bumped in the same commit as the change. Releases are tagged by the maintainer, not by automation.
 
+## 0.7.23
+
+- The fourth application sweep (interpreters, shells, cmake, gnuplot, archive and terminal tools) found more missing functions; they now exist.
+  Long double math (`sinl`, `powl`, `fmal`, `lroundl` and about fifty more, `shim/math_long.c`), wide-string conversions (`wcstol` family, `wcstod`,
+  `wcscasecmp`), POSIX barriers, `pthread_mutex_consistent`, `gnu_dev_major/minor/makedev`, `preadv`/`pwritev`, message-catalog fallbacks, `execle`,
+  `__libc_stack_end`, and the `fts_open`/`fts_read`/`fts_set`/`fts_close` directory walk in glibc's `FTS` and `FTSENT` layouts (`shim/fts.c`).
+  The corpus case `libc_sweep4` compares them with Linux.
+
 ## 0.7.22
 
 - The translator bounds the zero-filled part of a module (`p_memsz` beyond `p_filesz`) at 64 MiB. The fuzzer found a 13 KB file naming a 128 MB
