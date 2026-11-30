@@ -2,7 +2,7 @@
  * File: shim/sync.c
  * Purpose: pthread mutexes, condition variables and pthread_once on Win32 synchronisation primitives
  * Author: Akilesh
- * Date: 2026-10-29
+ * Date: 2026-11-29
  *
  * Layouts follow glibc's x86-64 ABI so static initialisers work unchanged: an
  * all-zero object is a valid normal mutex or condition variable, and the
@@ -19,7 +19,7 @@
 #define EDEADLK_CODE 35
 #define ETIMEDOUT_CODE 110
 
-enum MutexKind { KIND_NORMAL = 0, KIND_RECURSIVE = 1, KIND_ERRORCHECK = 2 };
+enum MutexKind { KIND_NORMAL = 0, KIND_RECURSIVE = 1, KIND_ERRORCHECK = 2, KIND_ADAPTIVE = 3 };
 
 /* Overlays glibc's 40-byte pthread_mutex_t: the zero-initialised SRWLOCK sits where __lock/__count are. */
 typedef struct {
@@ -67,10 +67,10 @@ EXPORT SYSV int pthread_mutexattr_destroy(MutexAttr *attr)
 
 EXPORT SYSV int pthread_mutexattr_settype(MutexAttr *attr, int kind)
 {
-    if (kind < KIND_NORMAL || kind > KIND_ERRORCHECK) {
+    if (kind < KIND_NORMAL || kind > KIND_ADAPTIVE) {
         return EINVAL_CODE;
     }
-    attr->kind = kind;
+    attr->kind = kind == KIND_ADAPTIVE ? KIND_NORMAL : kind; /* glibc's adaptive mutex spins first; a normal one is equivalent */
     return 0;
 }
 
