@@ -1,7 +1,7 @@
 // File: translator/src/analyze/header.rs
 // Purpose: Validate the ELF header and extract PT_LOAD segments, rejecting what Crossport cannot translate
 // Author: Akilesh
-// Date: 2026-10-29
+// Date: 2026-11-29
 
 use object::elf;
 use object::read::elf::{FileHeader, ProgramHeader};
@@ -17,6 +17,10 @@ const MAX_SEGMENTS: usize = 64;
 const MAX_TLS_BYTES: u64 = 16 * 1024 * 1024;
 /// Upper bound for one module's mapped size, so a hostile `p_memsz` cannot exhaust memory.
 pub const MAX_IMAGE_BYTES: u64 = 256 * 1024 * 1024;
+/// Upper bound for the zero-filled part of one module (`p_memsz` beyond `p_filesz`, summed). The translated image writes it out, and
+/// building and writing the image takes many times its size in memory, so a 13 KB file naming a 128 MB zero-filled segment made the translator
+/// need 2.6 GB (found by the fuzzer, 2026-11-29).
+pub const MAX_ZERO_FILL_BYTES: u64 = 64 * 1024 * 1024;
 
 pub(super) fn check_header(header: &Header, endian: Endianness) -> Result<(), TranslateError> {
     if header.e_machine(endian) != elf::EM_X86_64 {
@@ -73,9 +77,16 @@ pub(super) fn load_segments(
     endian: Endianness,
 ) -> Result<Vec<LoadSegment>, TranslateError> {
     let mut segments: Vec<LoadSegment> = Vec::new();
+    let mut zero_filled: u64 = 0;
     for ph in phdrs.iter().filter(|ph| ph.p_type(endian) == elf::PT_LOAD) {
         let segment = to_segment(ph, endian);
         validate_segment(&segment, segments.last())?;
+        zero_filled += segment.mem_size - segment.file_size;
+        if zero_filled > MAX_ZERO_FILL_BYTES {
+            return Err(TranslateError::LimitExceeded(format!(
+                "more than {MAX_ZERO_FILL_BYTES} bytes of zero-filled data in one module"
+            )));
+        }
         segments.push(segment);
         if segments.len() > MAX_SEGMENTS {
             return Err(TranslateError::LimitExceeded(format!(

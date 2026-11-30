@@ -1,7 +1,7 @@
 // File: translator/tests/fuzz_regressions.rs
 // Purpose: Inputs the fuzzers found that once made the translator panic; each must now end in an error or success
 // Author: Akilesh
-// Date: 2026-11-05
+// Date: 2026-11-29
 
 use std::fs;
 use std::path::PathBuf;
@@ -19,6 +19,7 @@ const CODE_RANGE_OVERFLOW: &[u8] = include_bytes!("fixtures/fuzz/code_range_over
 const RVA_BIAS_EXE: &[u8] = include_bytes!("fixtures/fuzz/rva_bias_overflow_exe.elf");
 const RVA_BIAS_LIB: &[u8] = include_bytes!("fixtures/fuzz/rva_bias_overflow_lib.elf");
 const NON_UTF8_NAME: &[u8] = include_bytes!("fixtures/fuzz/non_utf8_name.squashfs");
+const ZERO_FILL_OOM: &[u8] = include_bytes!("fixtures/fuzz/zero_fill_oom.elf");
 const RUNTIME_BYTES: usize = 64;
 const SECTION_TABLE_FIELD_AT: usize = 40;
 const APPIMAGE_MARKER_AT: usize = 8;
@@ -58,6 +59,16 @@ fn translate_hostile(exe: &[u8]) -> Result<(), TranslateError> {
 fn a_relocation_target_near_the_top_of_the_address_space_is_an_error() {
     assert!(matches!(
         translate_hostile(RELOC_ADDRESS_OVERFLOW),
+        Err(TranslateError::LimitExceeded(_))
+    ));
+}
+
+/// A 13 KB file naming a 128 MB zero-filled data segment made the translator need 2.6 GB (the fuzzer's `oom-` input). The zero-filled part of a
+/// module is now bounded, and the file ends in a typed error instead of exhausting memory.
+#[test]
+fn a_huge_zero_filled_segment_is_an_error_not_an_out_of_memory() {
+    assert!(matches!(
+        translate_hostile(ZERO_FILL_OOM),
         Err(TranslateError::LimitExceeded(_))
     ));
 }

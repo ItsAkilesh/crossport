@@ -7,6 +7,8 @@ bumped in the same commit as the change. Releases are tagged by the maintainer, 
 
 ## 0.7.22
 
+- The translator bounds the zero-filled part of a module (`p_memsz` beyond `p_filesz`) at 64 MiB. The fuzzer found a 13 KB file naming a 128 MB
+  zero-filled segment that made the translator need 2.6 GB; it now ends in a "limit exceeded" error. The input is a regression fixture.
 - Local time works. `localtime`, `localtime_r`, `mktime`, `ctime` and `tzset` used UTC for every program. The zone is now chosen as glibc chooses it,
   as far as Windows allows (`shim/timezone.c`): `TZ` set to UTC, GMT or empty gives UTC; a fixed POSIX zone such as `EST5` or `IST-5:30` gives that
   offset; anything else, including `TZ` unset, uses the Windows time zone with its daylight-saving rules at the instant asked about, so a translated `date`
