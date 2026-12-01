@@ -5,6 +5,10 @@ being worked on. A feature commit that adds user-visible capability (a new flag,
 that runs) bumps the patch number; a fix does not. The version lives in `translator/Cargo.toml` and is
 bumped in the same commit as the change. Releases are tagged by the maintainer, not by automation.
 
+## 0.7.27
+
+- Graphviz `dot` translates. The shim provides `_rtld_global_ro`, the glibc loader's read-only data object (`shim/rtld_global.c`), with the fields the staged libraries read set for this platform.
+
 ## 0.7.26
 
 - `fork` works (`shim/fork.c`, `fork_proxy.c`, `fork_pipe.c`; design recorded in `docs/DESIGN.md`). The child is a copy-on-write clone of the parent process, and spawns made by the child
