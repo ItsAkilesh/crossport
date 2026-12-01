@@ -1,8 +1,8 @@
 /*
  * File: shim/process_posix.c
- * Purpose: waitpid, kill, system, popen and pclose; fork is not supported
+ * Purpose: waitpid, kill, system, popen and pclose
  * Author: Akilesh
- * Date: 2026-10-29
+ * Date: 2026-12-01
  */
 
 #include <string.h>
@@ -165,15 +165,4 @@ LIBC_FN int sysv_pclose(void *stream)
     int status = 0;
     sysv_fclose(stream);
     return shim_process_wait(pid, &status, 0) < 0 ? -1 : status;
-}
-
-/* fork would have to copy the whole address space; programs that need it must use the spawn family. */
-LIBC_FN int sysv_fork(void)
-{
-    return shim_fail(LINUX_ENOSYS);
-}
-
-LIBC_FN int sysv_vfork(void)
-{
-    return shim_fail(LINUX_ENOSYS);
 }

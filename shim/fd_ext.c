@@ -2,10 +2,11 @@
  * File: shim/fd_ext.c
  * Purpose: pipe, pipe2, dup, dup2, dup3, fcntl and ioctl on the descriptor table
  * Author: Akilesh
- * Date: 2026-10-29
+ * Date: 2026-12-01
  */
 
 #include "fd.h"
+#include "fork.h"
 
 #define PIPE_BUFFER_BYTES 65536
 
@@ -35,7 +36,7 @@ LIBC_FN int sysv_pipe2(int fds[2], int flags)
     if ((flags & ~(LINUX_O_NONBLOCK | LINUX_O_CLOEXEC)) != 0) {
         return shim_fail(LINUX_EINVAL);
     }
-    if (!CreatePipe(&read_end, &write_end, NULL, PIPE_BUFFER_BYTES)) {
+    if (!shim_create_pipe(&read_end, &write_end, NULL, PIPE_BUFFER_BYTES)) {
         return shim_fail_from_win();
     }
     int first = shim_fd_adopt_kind(FD_KIND_PIPE, read_end, NULL, LINUX_O_RDONLY | (flags & LINUX_O_NONBLOCK));
