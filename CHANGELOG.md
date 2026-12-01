@@ -5,6 +5,15 @@ being worked on. A feature commit that adds user-visible capability (a new flag,
 that runs) bumps the patch number; a fix does not. The version lives in `translator/Cargo.toml` and is
 bumped in the same commit as the change. Releases are tagged by the maintainer, not by automation.
 
+## 0.7.26
+
+- `fork` works (`shim/fork.c`, `fork_proxy.c`, `fork_pipe.c`; design recorded in `docs/DESIGN.md`). The child is a copy-on-write clone of the parent process, and spawns made by the child
+  are routed through the parent. `rsync` and `ifne` no longer stop at `fork: Function not implemented`. The corpus case `fork` covers fork then wait, a pipe between parent and child, and fork then exec.
+- POSIX timers (`shim/posix_timers.c`): `timer_create`, `timer_settime`, `timer_gettime`, `timer_getoverrun` and `timer_delete` with signal and thread notification, one-shot and interval,
+  absolute and relative. Ruby's startup warning about `timer_create` goes away. The corpus case `posix_timers` compares them with Linux.
+- Run-time modules load: the application sweep translates the extension directories of a program (`tools/appsweep/modules.py`) so that `dlopen` finds `.dll` files beside the program,
+  which lets Ruby `require` its C extensions (`monitor`, `etc`, `stringio`, `strscan`). The corpus case `dl_module` loads two modules found by a path computed at run time.
+
 ## 0.7.25
 
 - The thread-local rewrite no longer refuses a load-modify-store pair. Code such as `++variable` for an initial-exec or local-exec thread-local variable compiles to a short load and a short
