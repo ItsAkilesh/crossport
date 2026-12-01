@@ -2,7 +2,7 @@
 File: tools/appsweep/run_linux.py
 Purpose: The Linux half of the application sweep: stage each program with its shared libraries, run every case and record what Linux does
 Author: Akilesh
-Date: 2026-11-24
+Date: 2026-12-01
 
 Usage (inside the Ubuntu distribution): python3 run_linux.py CASES_JSON OUT_DIR
 Writes OUT_DIR/stage/bin, OUT_DIR/stage/libs and OUT_DIR/linux_results.json.
@@ -16,6 +16,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+from modules import RUN_TIME_MODULES
 
 SHIM_PROVIDED = {"libc.so.6", "libm.so.6", "libdl.so.2", "libpthread.so.0", "librt.so.1"}
 TIMEOUT_SECONDS = 30
@@ -34,16 +36,24 @@ def libraries(path: str) -> list[str]:
     return [parts[-2] for parts in (line.split() for line in result.stdout.splitlines()) if "=>" in parts and parts[-2].startswith("/")]
 
 
-def stage(binary: str, out_dir: str) -> str | None:
-    path = binary if os.path.isabs(binary) and os.access(binary, os.X_OK) else shutil.which(binary, path="/usr/bin")
-    if path is None:
-        return None
-    shutil.copy(path, f"{out_dir}/stage/bin/{os.path.basename(binary)}")
+def stage_libraries(path: str, out_dir: str) -> None:
     for library in libraries(path):
         base = os.path.basename(library)
         destination = f"{out_dir}/stage/libs/{base}"
         if base not in SHIM_PROVIDED and not base.startswith("ld-linux") and not os.path.exists(destination):
             shutil.copy(os.path.realpath(library), destination)
+
+
+def stage(binary: str, out_dir: str) -> str | None:
+    path = binary if os.path.isabs(binary) and os.access(binary, os.X_OK) else shutil.which(binary, path="/usr/bin")
+    if path is None:
+        return None
+    shutil.copy(path, f"{out_dir}/stage/bin/{os.path.basename(binary)}")
+    stage_libraries(path, out_dir)
+    if os.path.basename(binary) in RUN_TIME_MODULES:
+        directory, names = RUN_TIME_MODULES[os.path.basename(binary)]
+        for name in names:
+            stage_libraries(f"/{directory}/{name}", out_dir)
     return path
 
 
