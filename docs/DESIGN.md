@@ -2,7 +2,7 @@
   File: docs/DESIGN.md
   Purpose: Technical design for the Crossport ELF-to-PE static translator
   Author: Akilesh
-  Date: 2026-11-06
+  Date: 2026-12-01
 -->
 
 # Crossport Design
@@ -122,12 +122,35 @@ to a fresh private path, connects, accepts and deletes the file (`sock_pair.c`);
 which another local program could have joined. Refused on purpose: `SCM_RIGHTS` (`EOPNOTSUPP`), datagram and
 seqpacket Unix sockets, and binding without a name. `SO_PEERCRED` reports the fixed user and group the shim shows
 everywhere (1000) and the peer's pid when `SIO_AF_UNIX_GETPEERPID` exists. `unix_sockets` tests all of this.
-- **Child processes.** `fork` has no efficient Windows counterpart, so it fails with ENOSYS. The spawn
-  family maps onto `CreateProcess`: `posix_spawn` and `posix_spawnp` with file actions for descriptors 0
-  to 2, `waitpid`, `kill` (signals other than 0 terminate the process and are reported to `waitpid`),
-  `system` and `popen` through `cmd.exe /c`, and `exec*` as "run the program, then exit with its
-  status". Arguments are quoted so they read back identically; a child given its own environment still
-  gets `SystemRoot`. `process` tests it.
+- **Child processes.** The spawn family maps onto `CreateProcess`: `posix_spawn` and `posix_spawnp` with file
+  actions for descriptors 0 to 2, `waitpid`, `kill` (signals other than 0 terminate the process and are reported to
+  `waitpid`), `system` and `popen` through `cmd.exe /c`, and `exec*` as "run the program, then exit with its
+  status". Arguments are quoted so they read back identically; a child given its own environment still gets
+  `SystemRoot`. `process` tests it.
+- **fork (0.7.26).** Windows has no fork, but ntdll's `RtlCloneUserProcess` clones a process: the child gets a
+  copy-on-write copy of the whole address space (heap, stacks, thread-local slots, every DLL's data, so a plain
+  call returns twice) and, with the inherit flag, the inheritable handles. `fork` marks every descriptor's handles
+  inheritable for the call, clones, and restores the marks in the parent; the child keeps the descriptor table, so
+  pipes and the standard streams work and EOF on a pipe arrives when both processes have closed their ends. The
+  parent gets the child's id and registers it for `waitpid`; the child gets 0, an empty child table and the parent
+  id for `getppid`. Options considered: (a) a Cygwin-style emulation (suspended child of the same image, copy the
+  writable sections, heap and stack across, resume at the fork return) needs the same image base, a heap at a fixed
+  address and control of the child's stack, which this shim's use of the process heap and native thread stacks does
+  not give; (b) limiting fork to fork-then-exec as a spawn cannot give the child its memory. The clone is cheap and
+  exact, and its cost is that Windows has not registered it with the Win32 subsystem server, so `CreateProcess`
+  crashes in it. A clone therefore starts programs through its parent: at fork the parent starts a service thread
+  for the child, and the child's `shim_process_start` sends it the command line, environment and its three stream
+  handles over a pipe pair; the parent duplicates the handles, calls `CreateProcess` (or asks its own parent, when it
+  is itself a clone) and duplicates the process handle back, so the child can `waitpid` it. `exec*`, `posix_spawn`,
+  `system` and `popen` all take that path in a forked child. Two more consequences of the missing registration:
+  `CreatePipe` fails in a clone once the parent has used it (a cached device handle is not inherited), so a clone
+  builds pipes from uniquely named pipe instances, and the service thread is created without `DLL_THREAD_ATTACH`
+  notifications, which crash in user32 and imm32. `vfork` is `fork`. `fork` tests all of this (wait status,
+  copied memory, pipes, fork then exec with redirection, several children, a child that forks and execs).
+  Known limits: only the forking thread exists in the child (locks held by other threads at that moment stay
+  held, and a `pthread_t` of another thread cannot be joined); `pthread_atfork` handlers do not run; Winsock
+  sockets are inherited but untested across fork; a child whose parent has exited cannot start programs; the clone's
+  console access is untested (the corpus runs with redirected streams).
 - **File mappings.** `mmap` supports files (shared and private views, offsets that are not a multiple of
   Windows' 64 KiB granularity, `msync`, `mprotect`) and anonymous memory (`mremap`, `MADV_DONTNEED`).
   Unmapping part of a file view is accepted but does nothing. `mmap_files` tests it.
@@ -360,7 +383,7 @@ Translated code keeps Linux conventions internally. Only the boundary into shims
 ## 4. Known limits
 
 - **JIT code** is generated at runtime and cannot be statically translated. JIT-based apps are out of scope.
-- **`fork()`** has no efficient Windows equivalent. Programs that start children with it (GNU `xargs`) translate but fail at that point.
+- **`fork()`** is a copy-on-write process clone (section 2.10, "fork"). Only the forking thread exists in the child, `pthread_atfork` handlers do not run, and a child cannot start programs once its parent has exited.
 - **GNU `grep` and `find`** need glibc's regex API (`re_compile_pattern`, `re_search` and friends) and a few group-database
   calls, and do not translate yet. Stock `du`, `wc`, `cat`, `head` and `tr` do (CHANGELOG 0.7.17).
 - **Signals** map imperfectly onto structured exception handling.

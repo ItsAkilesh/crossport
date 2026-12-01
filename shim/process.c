@@ -2,15 +2,15 @@
  * File: shim/process.c
  * Purpose: Start child processes on Windows: standard handle redirection, the child table, waiting and terminating
  * Author: Akilesh
- * Date: 2026-10-29
+ * Date: 2026-12-01
  *
- * fork has no efficient Windows counterpart (see docs/DESIGN.md), so programs start children with the
- * spawn family, which maps well onto CreateProcess. Only descriptors 0, 1 and 2 can be given to a child.
+ * The spawn family maps onto CreateProcess; only descriptors 0, 1 and 2 can be given to a program it starts.
+ * A forked child cannot call CreateProcess, so it starts programs through its parent (fork.c).
  */
 
 #include <string.h>
 
-#include "process.h"
+#include "fork.h"
 
 #define MAX_CHILDREN 256
 #define SIGNAL_SEGV 11
@@ -70,8 +70,8 @@ static HANDLE inheritable(int fd, int is_input)
     return copy;
 }
 
-static int launch(const wchar_t *application, wchar_t *command_line, const wchar_t *environment, HANDLE handles[3],
-                  PROCESS_INFORMATION *info)
+DWORD shim_process_create_local(const wchar_t *application, wchar_t *command_line, const wchar_t *environment,
+                                HANDLE handles[3], PROCESS_INFORMATION *info)
 {
     STARTUPINFOEXW startup = {.StartupInfo = {.cb = sizeof(startup), .dwFlags = STARTF_USESTDHANDLES,
                                               .hStdInput = handles[0], .hStdOutput = handles[1], .hStdError = handles[2]}};
@@ -81,16 +81,37 @@ static int launch(const wchar_t *application, wchar_t *command_line, const wchar
     if (startup.lpAttributeList == NULL || !InitializeProcThreadAttributeList(startup.lpAttributeList, 1, 0, &size) ||
         !UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles,
                                    3 * sizeof(HANDLE), NULL, NULL)) {
+        DWORD error = GetLastError();
         HeapFree(GetProcessHeap(), 0, startup.lpAttributeList);
-        return shim_fail_from_win();
+        return error != 0 ? error : ERROR_NOT_ENOUGH_MEMORY;
     }
     startup.StartupInfo.cb = sizeof(startup);
     DWORD flags = EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT;
     BOOL ok = CreateProcessW(application, command_line, NULL, NULL, TRUE, flags, (LPVOID)environment, NULL,
                              &startup.StartupInfo, info);
+    DWORD error = ok ? 0 : GetLastError();
     DeleteProcThreadAttributeList(startup.lpAttributeList);
     HeapFree(GetProcessHeap(), 0, startup.lpAttributeList);
-    return ok ? 0 : shim_fail_from_win();
+    return error;
+}
+
+DWORD shim_process_create(const wchar_t *application, wchar_t *command_line, const wchar_t *environment,
+                          HANDLE handles[3], PROCESS_INFORMATION *info)
+{
+    return shim_fork_is_child() ? shim_fork_proxy_start(application, command_line, environment, handles, info)
+                                : shim_process_create_local(application, command_line, environment, handles, info);
+}
+
+int shim_process_adopt(int pid, HANDLE process)
+{
+    return remember(pid, process) ? 0 : shim_fail(LINUX_EAGAIN);
+}
+
+void shim_process_forget_children(void)
+{
+    AcquireSRWLockExclusive(&g_lock);
+    memset(g_children, 0, sizeof(g_children));
+    ReleaseSRWLockExclusive(&g_lock);
 }
 
 int shim_process_start(const wchar_t *application, wchar_t *command_line, const wchar_t *environment,
@@ -108,14 +129,16 @@ int shim_process_start(const wchar_t *application, wchar_t *command_line, const 
         }
     }
     PROCESS_INFORMATION info;
-    int status = launch(application, command_line, environment, handles, &info);
+    DWORD error = shim_process_create(application, command_line, environment, handles, &info);
     for (int i = 0; i < 3; i++) {
         CloseHandle(handles[i]);
     }
-    if (status != 0) {
-        return -1;
+    if (error != 0) {
+        return shim_fail(shim_errno_from_win(error));
     }
-    CloseHandle(info.hThread);
+    if (info.hThread != NULL) {
+        CloseHandle(info.hThread);
+    }
     if (!remember((int)info.dwProcessId, info.hProcess)) {
         CloseHandle(info.hProcess);
         return shim_fail(LINUX_EAGAIN);

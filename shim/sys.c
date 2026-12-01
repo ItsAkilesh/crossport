@@ -2,13 +2,14 @@
  * File: shim/sys.c
  * Purpose: Process identity, system configuration and resource usage
  * Author: Akilesh
- * Date: 2026-10-29
+ * Date: 2026-12-01
  *
  * There is no Unix user database, so the process runs as one fixed unprivileged user.
  */
 
 #include <string.h>
 
+#include "fork.h"
 #include "libc_abi.h"
 
 #define FIXED_UID 1000u
@@ -46,7 +47,7 @@ LIBC_FN int sysv_getpid(void)
 
 LIBC_FN int sysv_getppid(void)
 {
-    return 1;
+    return shim_fork_parent_pid();
 }
 
 LIBC_FN unsigned sysv_getuid(void)
