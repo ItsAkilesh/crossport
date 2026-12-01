@@ -2,7 +2,7 @@
   File: docs/DESIGN.md
   Purpose: Technical design for the Crossport ELF-to-PE static translator
   Author: Akilesh
-  Date: 2026-11-06
+  Date: 2026-12-01
 -->
 
 # Crossport Design
@@ -339,6 +339,13 @@ Qt and GTK open their plugins with `dlopen`, so plugins are translated ahead of 
   reports read, so exceptions and reports cover plugins. `dlsym` on the handle reads the DLL's exports.
 - **Limits.** Threads that exist when a plugin opens see zeroed thread-local storage for it (later threads get its
   template), `dlclose` does not unload, and `dlsym` does not search a plugin's libraries.
+- **Modules named only at run time.** A program may build the path of a shared object while it runs (Ruby loads
+  `monitor.so` from `/usr/lib/x86_64-linux-gnu/ruby/3.2.0` after `require`). Translation cannot see such a name, so the
+  user supplies the directory: the same `--plugin-dir` makes each `.so` a `<name>.so.dll` beside the executable, and
+  `dlopen` of any path ending in that base name finds it. Translating a `.so` on first `dlopen` instead would need the
+  whole translator (parser, relinker, PE writer, run-time imports) inside the shim, a write-and-load cycle at run time
+  and a second code path to verify, so it is not done. The application sweep lists such modules in
+  `tools/appsweep/modules.py`. `dl_module` covers the path computed at run time.
 - **Verification.** `dl_plugin` runs on Linux and translated on Windows with the same output: a missing library,
   construction order, calls into the program, same-named exports, reopening, and a thread-local counter.
 
