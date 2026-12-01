@@ -44,7 +44,10 @@ def gather_modules(binary: str, out_dir: Path) -> list[str]:
     shutil.rmtree(target, ignore_errors=True)
     target.mkdir(parents=True)
     for name in names:
-        shutil.copy(out_dir / "appdir" / relative / name, target / name)
+        source = out_dir / "appdir" / relative / name
+        if not source.exists():  # the staged copy drops symlinks (libx.so.6 -> libx.so.6.0.0): use the versioned file under the name the program opens
+            source = next((out_dir / "appdir" / relative).glob(name + ".*"))
+        shutil.copy(source, target / name)
     return ["--plugin-dir", str(target)]
 
 
