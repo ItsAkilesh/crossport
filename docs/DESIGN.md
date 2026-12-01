@@ -342,6 +342,16 @@ saves the scratch register, loads the thread pointer, runs the group (FS accesse
 with their original targets), restores the register and jumps back. Two accesses that each use a base and an index
 cannot share a stub. When no group is safe the translator fails and shows the instruction.
 
+What the group rule does and does not establish. Branch targets are collected over every code range of the
+module, so a jump from a compiler-split cold block back into another range is seen. A computed jump (`jmp *%rax`, a
+`switch` jump table, a call-free jump through a function pointer) has landing places the translator does not
+recover, so in a range that contains one no multi-instruction group is built, and a short access there fails the
+translation. A jump through a RIP-relative slot (a tail call through the GOT) leaves the range and does not count.
+A branch into the middle of a group from another module, or from code the unwinder ranges do not cover, is not
+detected. The invariant claimed is therefore: no direct branch known from the module's own unwind ranges lands
+inside a moved group, and no group is moved in a function that dispatches through a table. It is not a proof that
+every accepted rewrite is safe.
+
 **Plugins.**
 
 Qt and GTK open their plugins with `dlopen`, so plugins are translated ahead of time like everything else.

@@ -5,6 +5,10 @@ being worked on. A feature commit that adds user-visible capability (a new flag,
 that runs) bumps the patch number; a fix does not. The version lives in `translator/Cargo.toml` and is
 bumped in the same commit as the change. Releases are tagged by the maintainer, not by automation.
 
+## Unreleased
+
+- The thread-local rewrite refuses groups where a jump could land inside one: branch targets are collected across all code ranges (a split cold block can jump back into another range), and no multi-instruction group is built in a range that jumps through a register or computed address. A short access in such a range now fails translation (one survey program, `snap`, changes from translated to unsupported; the 372 version matches are unchanged).
+
 ## 0.7.27
 
 - Graphviz `dot` translates. The shim provides `_rtld_global_ro`, the glibc loader's read-only data object (`shim/rtld_global.c`), with the fields the staged libraries read set for this platform.

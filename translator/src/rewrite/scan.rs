@@ -2,6 +2,7 @@
 // Purpose: Find instructions with an FS-relative memory operand inside a module's real code ranges
 // Author: Akilesh
 // Date: 2026-12-01
+// Groups are refused where a jump from another range, or a computed jump in the same range, could land inside one.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -32,15 +33,20 @@ const JUMP_BYTES: usize = 5;
 /// A module without `.eh_frame` falls back to its executable segments.
 pub fn find_sites(image: &[u8], info: &ElfInfo) -> Result<Vec<Site>, TranslateError> {
     let mut sites: BTreeMap<u64, Site> = BTreeMap::new();
+    let mut all_targets: HashSet<u64> = HashSet::new();
     for_each_range(image, info, &mut |instructions| {
-        let targets = branch_targets(&instructions);
+        all_targets.extend(branch_targets(&instructions));
+    })?;
+    for_each_range(image, info, &mut |instructions| {
+        let targets = &all_targets;
+        let is_table_dispatch = dispatches_through_table(&instructions);
         let mut found = Vec::new();
         for (index, instruction) in instructions.iter().enumerate() {
             if !uses_fs_memory(instruction) {
                 continue;
             }
-            let group = if instruction.len() < JUMP_BYTES {
-                choose_group(&instructions, index, &targets)
+            let group = if instruction.len() < JUMP_BYTES && !is_table_dispatch {
+                choose_group(&instructions, index, targets)
             } else {
                 Vec::new()
             };
@@ -50,7 +56,9 @@ pub fn find_sites(image: &[u8], info: &ElfInfo) -> Result<Vec<Site>, TranslateEr
                 group,
             });
         }
-        merge_overlapping_groups(&instructions, &mut found, &targets);
+        if !is_table_dispatch {
+            merge_overlapping_groups(&instructions, &mut found, targets);
+        }
         for site in found {
             sites.entry(site.rva).or_insert(site);
         }
@@ -137,7 +145,19 @@ fn for_each_range(
     Ok(())
 }
 
-/// The addresses direct branches and calls in the range jump to: a group must not hide one of them.
+/// True when the range jumps through a register or a computed memory operand (a `switch` jump table, or a jump through a function
+/// pointer). Where such a jump lands is not known here, so no multi-instruction group is built in the range: a short access that
+/// needs one is reported as unsupported instead of risking a jump into the middle of a moved group. A jump through a
+/// RIP-relative slot (a tail call through the GOT) lands outside the range and does not count.
+fn dispatches_through_table(instructions: &[Instruction]) -> bool {
+    instructions.iter().any(|instruction| {
+        instruction.flow_control() == FlowControl::IndirectBranch
+            && !(instruction.op0_kind() == OpKind::Memory && instruction.is_ip_rel_memory_operand())
+    })
+}
+
+/// The addresses direct branches and calls jump to, collected over every range of the module so that a jump from a split
+/// cold block back into the middle of another range is seen too: a group must not hide one of them.
 fn branch_targets(instructions: &[Instruction]) -> HashSet<u64> {
     instructions
         .iter()
@@ -367,6 +387,54 @@ mod tests {
             sites[0].group.is_empty(),
             "the jump lands on the access, so nothing may swallow it"
         );
+    }
+
+    #[test]
+    fn a_jump_in_another_range_into_a_group_blocks_it() {
+        // Range A: mov %rdx,%rcx ; mov %fs:(%rax),%rbx ; ret.  Range B: jmp A+3 (a split cold block jumping back to the access).
+        let code = [
+            0x48, 0x89, 0xd1, 0x64, 0x48, 0x8b, 0x18, 0xc3, 0xe9, 0xf6, 0xff, 0xff, 0xff,
+        ];
+        let (image, mut info, start) = with_code(&code);
+        let offset = start - RVA_BIAS;
+        info.code_ranges = vec![
+            CodeRange {
+                start: offset,
+                len: 8,
+            },
+            CodeRange {
+                start: offset + 8,
+                len: 5,
+            },
+        ];
+        let sites = find_sites(&image, &info).expect("scans");
+        assert_eq!(sites.len(), 1);
+        assert!(
+            sites[0].group.is_empty(),
+            "a branch from the other range lands on the access"
+        );
+    }
+
+    #[test]
+    fn a_range_that_jumps_through_a_register_builds_no_group() {
+        // mov %rdx,%rcx ; mov %fs:(%rax),%rbx ; jmp *%rax (a jump table or function pointer: the landing places are unknown)
+        let code = [0x48, 0x89, 0xd1, 0x64, 0x48, 0x8b, 0x18, 0xff, 0xe0];
+        let (image, info, _) = with_code(&code);
+        let sites = find_sites(&image, &info).expect("scans");
+        assert_eq!(sites.len(), 1);
+        assert!(sites[0].group.is_empty());
+    }
+
+    #[test]
+    fn a_tail_call_through_a_rip_relative_slot_does_not_block_grouping() {
+        // mov %rdx,%rcx ; mov %fs:(%rax),%rbx ; jmp *0(%rip): the target is outside the range
+        let code = [
+            0x48, 0x89, 0xd1, 0x64, 0x48, 0x8b, 0x18, 0xff, 0x25, 0x00, 0x00, 0x00, 0x00,
+        ];
+        let (image, info, _) = with_code(&code);
+        let sites = find_sites(&image, &info).expect("scans");
+        assert_eq!(sites.len(), 1);
+        assert!(!sites[0].group.is_empty());
     }
 
     #[test]
