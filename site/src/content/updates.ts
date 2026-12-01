@@ -2,9 +2,9 @@
  * File: site/src/content/updates.ts
  * Purpose: The latest changes and the installer screenshots shown on the page, taken from CHANGELOG.md, docs/ROADMAP.md and installer/README.md
  * Author: Akilesh
- * Date: 2026-12-01
+ * Date: 2026-12-02
  *
- * Mirrors CHANGELOG.md (0.7.5 to 0.7.23 and the installer entry); when those change, change this. The screenshots
+ * Mirrors CHANGELOG.md (0.7.5 to 0.7.27 and the installer entry); when those change, change this. The screenshots
  * are the ones in docs/images, copied to public/screens, including the gedit window.
  */
 
@@ -15,6 +15,30 @@ export interface Update {
 }
 
 export const UPDATES: readonly Update[] = [
+  {
+    version: "0.7.27",
+    title: "Graphviz dot translates",
+    summary:
+      "The shim provides _rtld_global_ro, the glibc loader's read-only data object, with the fields the staged libraries read.",
+  },
+  {
+    version: "0.7.26",
+    title: "fork, POSIX timers and run-time modules",
+    summary:
+      "fork works as a copy-on-write clone of the process, with spawns made by the child routed through the parent, so rsync and ifne get past fork. POSIX timers (timer_create and its relatives) exist. dlopen finds translated modules beside a program, which lets Ruby load its C extensions.",
+  },
+  {
+    version: "0.7.25",
+    title: "Overlapping thread-local accesses",
+    summary:
+      "Code such as ++variable on a thread-local variable compiles to a load and a store a few bytes apart. The translator now merges the overlapping groups into one stub when that is safe, instead of stopping, and fish translates.",
+  },
+  {
+    version: "0.7.24",
+    title: "Programs that link the whole X11 client library start",
+    summary:
+      "About 160 Xlib, XRender, XFixes, XInput2, XRandR, XShm, Xdbe, Xcursor and Xrm functions the shim lacks are bound to stubs that report not available, and extension queries answer False. ImageMagick convert, gnuplot and ffmpeg take their non-X paths when run headless. Also more small C library functions.",
+  },
   {
     version: "0.7.23",
     title: "Long double math, fts, barriers and wide conversions",

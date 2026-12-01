@@ -2,7 +2,7 @@
  * File: site/src/components/Hero.tsx
  * Purpose: The opening: the claim, what Crossport does in one paragraph, the two actions and the live hero figure
  * Author: Akilesh
- * Date: 2026-12-01
+ * Date: 2026-12-02
  */
 
 import { AUTHOR_NAME, REPOSITORY_URL } from "../content/distributions";
@@ -32,7 +32,7 @@ export function Hero() {
           </a>
         </div>
         <p className="fineprint">
-          Command-line tools, Vulkan, OpenGL and SDL2 programs work today, including SDL's own test harness. KeePassXC (Qt 6) and gedit (GTK 3) show their windows. 421 of Ubuntu's 488 dynamically linked /usr/bin programs translate.
+          Command-line tools, Vulkan, OpenGL and SDL2 programs work today, including SDL's own test harness. KeePassXC (Qt 6) and gedit (GTK 3) show their windows. 439 of Ubuntu's 488 dynamically linked /usr/bin programs translate.
         </p>
       </div>
       <SceneCanvas

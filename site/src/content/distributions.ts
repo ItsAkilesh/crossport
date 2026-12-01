@@ -2,7 +2,7 @@
  * File: site/src/content/distributions.ts
  * Purpose: The per-platform distributions, install steps and honest limits shown on the page
  * Author: Akilesh
- * Date: 2026-12-01
+ * Date: 2026-12-02
  *
  * Mirrors README.md ("One project, one distribution per platform", "Use Crossport on Windows") and
  * docs/DESIGN.md section 6; when those change, change this.
@@ -59,7 +59,7 @@ export const REQUIREMENTS: readonly string[] = [
 
 export const LIMITS: readonly string[] = [
   "KeePassXC (Qt 6) and gedit (GTK 3) show their windows and take input, but there is no D-Bus session bus, and dialogs and the clipboard for toolkit applications are not done.",
-  "Sound is not done. The clipboard works for text. Programs that call fork, need more of the X11 client library (ffmpeg, ImageMagick convert, gnuplot) or dlopen ELF .so files do not run yet.",
+  "Sound is not done. The clipboard works for text. fork works as a process clone, but asynchronous signals, 128-bit float math (ffmpeg needs it) and the rest of the X11 client library are not done.",
   "Programs that make raw Linux system calls (rare outside the C library) are not translated; the translator warns about them.",
   "Electron, the JVM and other programs that generate machine code at run time are out of scope.",
   "A setup wizard and an AppImage launcher exist and a tagged release publishes them with a SHA-256 checksum, signed when a certificate is configured; no release has been cut yet, so for now you build Crossport once (installer/package.sh), then double-click AppImages or convert them by command. Updates are checked only when you ask (--check-update).",
