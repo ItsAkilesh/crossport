@@ -22,7 +22,7 @@ TIMEOUT_SECONDS = 30
 FIXED_MTIME = 1700000000
 DATA_DIRECTORIES = ["share/gnuplot", "lib/gnuplot", "share/tcltk", "share/fish", "share/cmake-3.28", "lib/ruby", "lib/x86_64-linux-gnu/ruby",
                     "share/rubygems-integration", "share/terminfo", "share/xml", "share/sgml", "share/ghostscript", "share/poppler", "share/units", "share/figlet", "share/misc", "share/file", "share/perl", "share/perl5", "share/git-core", "lib/x86_64-linux-gnu/perl",
-                    "lib/x86_64-linux-gnu/perl-base", "lib/x86_64-linux-gnu/graphviz", "share/graphviz", "share/ImageMagick-6", "lib/git-core"]
+                    "lib/x86_64-linux-gnu/perl-base", "lib/x86_64-linux-gnu/graphviz", "share/graphviz", "share/ImageMagick-6", "lib/git-core", "share/zoneinfo"]
 # under /usr: data the staged programs read at run time
 ROOT_DIRECTORIES = ["lib/terminfo", "etc/terminfo", "etc/fish", "etc/gnuplot"]  # under /: the overlay also covers /lib and /etc
 DATA_FILES = [("/usr/lib/file/magic.mgc", "usr/share/misc/magic.mgc"), ("/usr/lib/file/magic.mgc", "usr/lib/file/magic.mgc")]
