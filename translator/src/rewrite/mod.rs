@@ -273,6 +273,23 @@ mod tests {
     }
 
     #[test]
+    fn a_load_modify_store_pair_whose_groups_overlap_is_merged_into_one_stub() {
+        // ++variable in the initial-exec model: mov %fs:(%rax),%edx ; add $1,%edx ; mov %edx,%fs:(%rax) ; ret
+        let code = [0x64, 0x8b, 0x10, 0x83, 0xc2, 0x01, 0x64, 0x89, 0x10, 0xc3];
+        let (image, result, start) = patched_snippet(&code);
+        let at = start as usize;
+        assert_eq!(image[at], JMP_REL32);
+        assert!(image[at + 5..at + 9].iter().all(|&byte| byte == INT3));
+        assert_eq!(
+            image[at + 9],
+            0xc3,
+            "the ret after the merged group is untouched"
+        );
+        assert_eq!(result.stats.stub_sites, 2, "both accesses are counted");
+        assert_eq!(result.slot_fixups.len(), 1, "in one stub");
+    }
+
+    #[test]
     fn counts_match_the_known_instruction_mix() {
         let (_, result) = rewritten(TLS_BASIC);
         assert_eq!(

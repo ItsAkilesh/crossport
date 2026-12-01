@@ -1,7 +1,7 @@
 // File: translator/src/rewrite/scan.rs
 // Purpose: Find instructions with an FS-relative memory operand inside a module's real code ranges
 // Author: Akilesh
-// Date: 2026-11-05
+// Date: 2026-12-01
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -34,6 +34,7 @@ pub fn find_sites(image: &[u8], info: &ElfInfo) -> Result<Vec<Site>, TranslateEr
     let mut sites: BTreeMap<u64, Site> = BTreeMap::new();
     for_each_range(image, info, &mut |instructions| {
         let targets = branch_targets(&instructions);
+        let mut found = Vec::new();
         for (index, instruction) in instructions.iter().enumerate() {
             if !uses_fs_memory(instruction) {
                 continue;
@@ -43,14 +44,65 @@ pub fn find_sites(image: &[u8], info: &ElfInfo) -> Result<Vec<Site>, TranslateEr
             } else {
                 Vec::new()
             };
-            sites.entry(instruction.ip()).or_insert(Site {
+            found.push(Site {
                 rva: instruction.ip(),
                 instruction: *instruction,
                 group,
             });
         }
+        merge_overlapping_groups(&instructions, &mut found, &targets);
+        for site in found {
+            sites.entry(site.rva).or_insert(site);
+        }
     })?;
     Ok(sites.into_values().collect())
+}
+
+/// Two short accesses close together (the load and the store of `++variable`) each choose a group that reaches into the
+/// other's, and one instruction cannot be moved into two stubs. The first site's group then grows to cover both, when the
+/// combined run is still safe to move; the second site is skipped later because it lies inside the first stub.
+fn merge_overlapping_groups(
+    instructions: &[Instruction],
+    found: &mut [Site],
+    targets: &HashSet<u64>,
+) {
+    let mut last_with_group: Option<usize> = None;
+    for position in 0..found.len() {
+        if found[position].group.is_empty() {
+            continue;
+        }
+        if let Some(previous) = last_with_group {
+            let previous_end = found[previous].group.last().map(Instruction::next_ip);
+            let starts_inside = previous_end.is_some_and(|end| found[position].group[0].ip() < end);
+            if starts_inside && try_union(instructions, found, previous, position, targets) {
+                continue;
+            }
+        }
+        last_with_group = Some(position);
+    }
+}
+
+/// Replaces `found[first]`'s group with the run that covers both sites' groups, if that run is usable.
+fn try_union(
+    instructions: &[Instruction],
+    found: &mut [Site],
+    first: usize,
+    second: usize,
+    targets: &HashSet<u64>,
+) -> bool {
+    let start_ip = found[first].group[0].ip();
+    let end_ip = match found[second].group.last() {
+        Some(last) => last.next_ip(),
+        None => return false,
+    };
+    let from = instructions.partition_point(|instruction| instruction.ip() < start_ip);
+    let to = instructions.partition_point(|instruction| instruction.ip() < end_ip);
+    let run = &instructions[from..to];
+    if run.is_empty() || !is_usable_group(run, targets) {
+        return false;
+    }
+    found[first].group = run.to_vec();
+    true
 }
 
 /// How many raw `syscall` instructions the module's code holds. Linux system calls cannot run on Windows, so

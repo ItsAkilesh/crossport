@@ -5,6 +5,13 @@ being worked on. A feature commit that adds user-visible capability (a new flag,
 that runs) bumps the patch number; a fix does not. The version lives in `translator/Cargo.toml` and is
 bumped in the same commit as the change. Releases are tagged by the maintainer, not by automation.
 
+## 0.7.25
+
+- The thread-local rewrite no longer refuses a load-modify-store pair. Code such as `++variable` for an initial-exec or local-exec thread-local variable compiles to a short load and a short
+  store a few bytes apart; each chose a group of neighbours for its stub and the two groups overlapped, so the translator stopped with "its group overlaps the previous one". The scan now
+  merges overlapping groups into one run when the combined run is still safe to move (no branch target inside, only movable instructions, every access retargetable), and one stub covers both
+  accesses. `fish` translates as a result.
+
 ## 0.7.24
 
 - Programs that link the whole X11 client library can now start. About 160 Xlib, XRender, XFixes, XInput2, XRandR, XShm, Xdbe, Xcursor and Xrm entry points
