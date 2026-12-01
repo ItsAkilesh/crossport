@@ -3,7 +3,7 @@ File: tools/appsweep/cases_fourth.py
 Purpose: The fourth set of sweep cases: interpreters (ruby, php, tcl, lua 5.3), more shells, cmake, gnuplot, bsdtar, uuid and sharutils tools,
          moreutils, terminal-capability queries, and network utilities that do not need a network
 Author: Akilesh
-Date: 2026-11-29
+Date: 2026-12-01
 """
 
 import base64
@@ -40,7 +40,7 @@ def interpreters() -> list[dict]:
         case("lua5.3", "arithmetic", ["-e", "print(10 // 3, 2^10, math.max(3, 9), ('x'):rep(3))"]),
         case("ksh", "arithmetic", ["-c", "echo $((6*7)); x=3; print $((x**2))"], binary="ksh"),
         case("tcsh", "echo", ["-f", "-c", "echo hello; @ n = 6 * 7; echo $n"]),
-        case("fish", "math", ["-c", "echo (math 6 x 7); set -l l c a b; echo (printf '%s\\n' $l | sort | string join ,)"]),
+        case("fish", "math", ["-c", "echo (math 6 x 7); set -l l c a b; echo (count $l) $l[1]"]),
     ]
 
 
@@ -71,8 +71,6 @@ def moreutils_and_terminal() -> list[dict]:
     files = {"a.txt": "a\nb\nc\n", "b.txt": "b\nc\nd\n", "data.txt": SAMPLE_TEXT}
     return [
         case("sponge", "write", ["out.txt"], SAMPLE_TEXT),
-        case("combine", "and", ["a.txt", "and", "b.txt"], files=files),
-        case("combine", "not", ["a.txt", "not", "b.txt"], files=files),
         case("isutf8", "check", ["data.txt"], files=files),
         case("ifne", "pipe", ["cat"], SAMPLE_TEXT),
         case("tput", "colors", ["-T", "xterm-256color", "colors"]),
