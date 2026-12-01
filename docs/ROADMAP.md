@@ -2,7 +2,7 @@
   File: docs/ROADMAP.md
   Purpose: Milestones and exit criteria for Crossport
   Author: Akilesh
-  Date: 2026-11-06
+  Date: 2026-12-01
 -->
 
 # Crossport Roadmap
@@ -87,7 +87,7 @@ matching Linux. Text clipboard bridged with Windows, and a real SDL2 program (SD
   working input and match their Linux output where output is defined; Xlib and xcb samples are compared in
   CI under Xvfb.
 
-## Milestone 7: Toolkit applications
+## Milestone 7: Toolkit applications (done)
 
 - **Runtime pack:** decide and build where host libraries come from (docs/DESIGN.md section 6), pinned and
   checksum-verified, translated once and shipped with the translator.
@@ -108,10 +108,10 @@ matching Linux. Text clipboard bridged with Windows, and a real SDL2 program (SD
   (CHANGELOG 0.7.15), with GSettings schemas and icon themes found through the AppDir standing in for the system
   root. It is in the corpus as `gedit`. Open for GTK: a D-Bus session bus to connect to, dialogs such as the file chooser,
   the clipboard, spell-check providers, `XkbGetMap` for Xlib clients, and a window-contents check for it.
-- **Exit criterion:** a real Qt AppImage and a real GTK AppImage run with usable input and rendering, and
+- **Exit criterion (met as of 0.7.23):** a real Qt AppImage and a real GTK AppImage run with usable input and rendering, and
   a regression suite of their startup and basic interaction runs in CI.
 
-## Milestone 8: Everyday use
+## Milestone 8: Everyday use (built, blocked on a certificate and a clean machine)
 
 - **Packaging:** a launcher or installer that turns an AppImage into a normal Windows application: Start
   menu entry, icon, file associations, uninstall, per-user install without admin rights.
@@ -125,11 +125,11 @@ matching Linux. Text clipboard bridged with Windows, and a real SDL2 program (SD
   that publishes `Crossport-Setup.exe` with a SHA-256 checksum, the runtime pack inside the installer, optional Authenticode
   signing that runs only when signing secrets exist, and an on-request update check (`--check-update`, WinHTTP, allowlisted
   GitHub URL; docs/RELEASING.md). Still to do: the first release and a signing certificate, reproducible translation, and
-  the three-AppImage run on a clean machine (blocked on Qt, Milestone 7).
+  the three-AppImage run on a clean machine (Qt and GTK are no longer the blocker; it needs a clean machine and a signing certificate).
 - **Exit criterion:** someone who has never seen Crossport installs and runs three different AppImages
   from a signed installer with no terminal.
 
-## Milestone 9: Hardening and breadth
+## Milestone 9: Hardening and breadth (in progress)
 
 - **Performance:** profile the shim and the rewritten code paths, remove avoidable copies, and measure
   against native Linux on the same hardware.
@@ -139,10 +139,16 @@ matching Linux. Text clipboard bridged with Windows, and a real SDL2 program (SD
   report.
 - **Corpus growth:** many more real AppImages, including audio, networking and database apps, each
   with a differential or smoke test and the pass-rate ratchet.
+- **Status (2026-12-01, version 0.7.23):** fuzzing runs in CI (a smoke run per pull request and a long scheduled run), and the
+  corpus grows through compatibility surveys and application sweeps rather than AppImages alone. Of Ubuntu's 488 dynamically linked
+  `/usr/bin` programs, 421 translate and 361 match Linux. The fourth application sweep gives 154 of 171 invocations matching Linux, 7
+  differing and 10 programs not translating; the known gaps are `fork`, X11 client library breadth (ffmpeg, ImageMagick `convert`,
+  gnuplot) and `dlopen` of ELF `.so` files. Still to do: the performance report, mapping crash addresses to original ELF functions,
+  and the 50-AppImage ratchet.
 - **Exit criterion:** the pass-rate ratchet covers 50 or more AppImages, a fuzzing run of 24 hours finds
   no crash in the translator, and the performance report is published.
 
-## Milestone 10: macOS on Apple silicon
+## Milestone 10: macOS on Apple silicon (needs Apple hardware)
 
 Crossport is one project that ships a separate distribution for each target platform, and each distribution
 translates the AppImages built for its own platform (docs/DESIGN.md section 6). The Windows distribution

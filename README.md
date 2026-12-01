@@ -2,7 +2,7 @@
   File: README.md
   Purpose: The single guide to Crossport: why it exists, how it works, what is built, how to install and use it, and how to run the harness.
   Author: Akilesh
-  Date: 2026-11-06
+  Date: 2026-12-01
 -->
 
 <h1 align="center">
@@ -21,19 +21,19 @@
 > only affordable way to be everywhere at once. So let us make the other way affordable: build it
 > once, run it natively on every desktop, and keep the browser for browsing.
 >
-> <sub>Crossport is a working name and the project is at an early stage. It translates real command-line
-> AppImages and runs SDL2, Vulkan, OpenGL and EGL programs; Qt and GTK applications are the next step.
+> <sub>Crossport is a working name and the project is at an early stage (version 0.7.23). It translates real command-line
+> AppImages and stock Linux programs, and runs SDL2, Vulkan, OpenGL and EGL programs, a Qt application and a GTK application.
 > A Windows installer and an AppImage launcher exist and a tagged release publishes them, but no release has been cut yet: see [Install Crossport with the installer](#install-crossport-with-the-installer) to build one, or [Use Crossport on Windows](#use-crossport-on-windows) for the command line.</sub>
 
 [![CI](https://github.com/ItsAkilesh/crossport/actions/workflows/ci.yml/badge.svg)](https://github.com/ItsAkilesh/crossport/actions/workflows/ci.yml)
 [![Rust](https://img.shields.io/badge/tooling-rust-000000?logo=rust&logoColor=white)](https://www.rust-lang.org)
 [![Platforms](https://img.shields.io/badge/targets-linux%20%E2%86%92%20windows-0E7490)](#the-idea)
-[![Milestones](https://img.shields.io/badge/milestones-5%20of%2011-1A7F37)](#what-you-get)
+[![Milestones](https://img.shields.io/badge/milestones-8%20of%2011-1A7F37)](#what-you-get)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Website](https://img.shields.io/badge/website-itsakilesh.github.io%2Fcrossport-0E7490)](https://itsakilesh.github.io/crossport/)
 
 <p align="center">
-  <img src="docs/progress.svg" alt="Crossport progress: 5 of 11 milestones done" width="880">
+  <img src="docs/progress.svg" alt="Crossport progress: 8 of 11 milestones done" width="880">
 </p>
 
 <sub>Progress is generated from [docs/progress.json](docs/progress.json) by `python tools/gen_progress.py`.
@@ -110,11 +110,11 @@ lives in [docs/ROADMAP.md](docs/ROADMAP.md).
 - [x] **Milestone 3:** thread-local storage and threads
 - [x] **Milestone 4:** a corpus of command-line AppImages (Lua, SQLite, jq)
 - [x] **Milestone 5:** Vulkan rendering in a window
-- [ ] **Milestone 6:** graphics core (X11 in process, OpenGL and EGL, SDL2 apps)
-- [ ] **Milestone 7:** real Qt and GTK applications
-- [ ] **Milestone 8:** everyday use (installer, launcher, release workflow, optional signing and update check built; three apps on a clean machine to come)
-- [ ] **Milestone 9:** hardening and breadth (performance, security, a 50-app corpus)
-- [ ] **Milestone 10:** the macOS distribution for Apple silicon, translating aarch64 AppImages (planned)
+- [x] **Milestone 6:** graphics core (X11 in process, OpenGL and EGL, SDL2 apps)
+- [x] **Milestone 7:** real Qt and GTK applications (KeePassXC and gedit)
+- [ ] **Milestone 8:** everyday use (installer, launcher, release workflow, optional signing and update check built; blocked on a signing certificate and a run on a clean machine)
+- [ ] **Milestone 9:** hardening and breadth (in progress: fuzzing in CI and a growing corpus; performance report and a 50-app corpus to come)
+- [ ] **Milestone 10:** the macOS distribution for Apple silicon, translating aarch64 AppImages (planned; needs Apple hardware)
 
 ## Contents
 
@@ -163,15 +163,33 @@ starting with command-line tools, then Vulkan and GUI applications.
 
 ## Status
 
-Early. Milestones 0 to 5 are done and Milestone 6 (the graphics core) is under way. Real AppImages of Lua,
-SQLite and jq are unpacked, translated and match their Linux output byte for byte on all 45 test
-invocations. Vulkan programs render and present through the Windows Vulkan loader. An unmodified Linux SDL2
-(X11 driver) opens a window, draws and receives keyboard, text, pointer and wheel events, and OpenGL
-(through GLX) and EGL programs, including an OpenGL ES 2 context, render the same pixels as on Linux. All of
-that runs on an in-process X11 (Xlib and xcb on Win32 windows) with no X server. `crossport convert` turns an
-AppImage into a runnable bundle in one step. The clipboard works for text. KeePassXC (Qt 6) shows its window, and CI checks that the window has drawn contents, not only that the program stays up. Milestone 6 is complete: a real SDL2 program (SDL's own test harness) runs, and so do GL samples. What is not done:
-text drawing through fonts, and real Qt and GTK applications (Milestone 7), then an installer and hardening; see docs/ROADMAP.md and
-[CHANGELOG.md](CHANGELOG.md).
+Early, at version 0.7.23. Milestones 0 to 7 meet their exit criteria. Milestone 8 (everyday use) is built but
+blocked on a signing certificate and a run on a clean machine, Milestone 9 (corpus growth and hardening) is in
+progress, and Milestone 10 (macOS) needs Apple hardware.
+
+What runs today:
+
+- Real AppImages of Lua, SQLite and jq are unpacked, translated and match their Linux output byte for byte on all
+  45 test invocations. `crossport convert` turns an AppImage into a runnable bundle in one step.
+- Vulkan programs render and present through the Windows Vulkan loader. An unmodified Linux SDL2 (X11 driver) opens a
+  window, draws and receives input, and OpenGL (GLX) and EGL programs, including OpenGL ES 2, render the same pixels
+  as on Linux, all on an in-process X11 with no X server. The clipboard works for text.
+- KeePassXC (Qt 6) and gedit (GTK 3) show their windows and take input; CI checks that the window has drawn contents.
+- Stock Linux programs run translated: GNU coreutils, grep, sed, find, tar, bash, dash, zsh, make, perl, git and
+  openssl, among others. The shim has a POSIX and GNU regex engine, local time zones with daylight saving, long
+  double math, wide-string conversions, the `fts` directory walk and barriers (0.7.18 to 0.7.23).
+
+**Compatibility survey.** Of the 488 dynamically linked programs in Ubuntu's `/usr/bin`, 421 (86%) translate and
+361 (74%) match Linux on `--version` and the other checks of the survey.
+
+**Application sweep.** `tools/appsweep` runs real programs on Linux (in WSL) and translated on Windows and compares
+standard output, standard error, exit code and every file written. The fourth sweep (interpreters, shells, cmake,
+gnuplot, archive and terminal tools) gives 154 of 171 invocations matching Linux, 7 differing, and 10 programs not
+translating. The known gaps are `fork`, the breadth of the X11 client library (ffmpeg, ImageMagick `convert` and
+gnuplot need more of it) and `dlopen` of ELF `.so` files.
+
+What is not done: sound, D-Bus dialogs and the clipboard for toolkit applications, `fork`, and the first signed
+release; see docs/ROADMAP.md and [CHANGELOG.md](CHANGELOG.md).
 
 The verification harness came first so every step has fast, objective feedback: a `difftest` runner
 records a program's exit code, stdout and stderr, and CI compares the Linux run against the Windows
@@ -188,17 +206,17 @@ installed system-wide, no registry keys are written and no administrator rights 
 
 | Kind of AppImage | Status |
 |---|---|
-| Command-line tools (the corpus has Lua, SQLite and jq) | Works. Output matches Linux byte for byte. |
+| Command-line tools (the corpus has Lua, SQLite and jq; 421 of 488 stock `/usr/bin` programs translate) | Works. Output matches Linux byte for byte for the corpus; 361 of the 488 match in the survey. Programs that call `fork` do not run. |
 | C++ programs that use exceptions, threads, sockets, pipes or child processes | Works in the test corpus. |
 | Vulkan programs (offscreen and in a window) | Works. Needs a Windows Vulkan driver. |
 | SDL2 programs using the X11 driver (windows, software drawing, keyboard, mouse) | Works for the test programs. |
 | OpenGL (GLX) and EGL programs, including OpenGL ES 2 | Works for the test programs. Needs an OpenGL driver. |
 | Programs that talk over Unix-domain sockets (a D-Bus client, a local server and client) | Works in the test corpus. There is no session bus to connect to, so such programs fail cleanly with ENOENT. |
-| Qt and GTK applications | **Partly.** KeePassXC (Qt 6) shows its window and takes the keyboard and mouse, with PNG icons and the XKB extension and keymap Qt asks for; gedit (GTK 3) shows its window and takes typed text; D-Bus, dialogs and the clipboard are not done (Milestone 7). Try `coverage` first. |
+| Qt and GTK applications | **Partly.** KeePassXC (Qt 6) shows its window and takes the keyboard and mouse; gedit (GTK 3) shows its window and takes typed text; there is no D-Bus session bus, and dialogs and the clipboard are not done. Try `coverage` first. |
 | Anything that draws text through X fonts or fontconfig, or uses sound | Not yet. Sound libraries are not provided, so audio is silent when they are stubbed. |
 | Electron, the JVM and other apps that generate machine code at run time | Out of scope. |
 
-Most graphical AppImages in the wild are Qt, GTK or Electron, so **most will not run yet.** Command-line
+Most graphical AppImages in the wild are Qt, GTK or Electron, so **many will not run yet.** Command-line
 tools and SDL2, Vulkan and OpenGL programs are the ones to try.
 
 ### What you need

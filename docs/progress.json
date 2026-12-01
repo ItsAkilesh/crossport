@@ -176,7 +176,7 @@
     {
       "id": "M7",
       "title": "Toolkit applications",
-      "status": "next",
+      "status": "done",
       "tasks": [
         {
           "title": "Runtime pack decision and build",
@@ -196,26 +196,26 @@
         },
         {
           "title": "Real Qt AppImage runs",
-          "done": false
+          "done": true
         },
         {
           "title": "Real GTK AppImage runs",
-          "done": false
+          "done": true
         }
       ]
     },
     {
       "id": "M8",
       "title": "Everyday use",
-      "status": "planned",
+      "status": "next",
       "tasks": [
         {
           "title": "Installer and launcher",
-          "done": false
+          "done": true
         },
         {
           "title": "File associations and uninstall",
-          "done": false
+          "done": true
         },
         {
           "title": "Code signing and reproducible output",
@@ -230,7 +230,7 @@
     {
       "id": "M9",
       "title": "Hardening and breadth",
-      "status": "planned",
+      "status": "next",
       "tasks": [
         {
           "title": "Performance report",
@@ -238,7 +238,7 @@
         },
         {
           "title": "Security review and fuzzing",
-          "done": false
+          "done": true
         },
         {
           "title": "Crash diagnostics",
