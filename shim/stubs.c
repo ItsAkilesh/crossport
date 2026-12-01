@@ -2,7 +2,7 @@
  * File: shim/stubs.c
  * Purpose: Linux entry points with no Windows counterpart, answered honestly: ENOSYS, "nothing there", or a harmless success
  * Author: Akilesh
- * Date: 2026-11-24
+ * Date: 2026-12-01
  *
  * Programs name these functions even when they never need them, or they ask and fall back when told no. A
  * missing symbol would stop the translation, so each is present. The groups:
@@ -184,8 +184,6 @@ STUB_FAIL(msgctl)
 STUB_FAIL(mkfifoat)
 STUB_FAIL(mknod)
 STUB_FAIL(mknodat)
-STUB_FAIL(timer_create)
-STUB_FAIL(timer_settime)
 STUB_FAIL(mq_unlink)
 STUB_FAIL(quotactl)
 STUB_FAIL(getdents64)
@@ -207,7 +205,6 @@ STUB_ZERO(personality)
 STUB_ZERO(posix_spawnattr_setsigmask)
 STUB_FAIL(msgget)
 STUB_FAIL(ether_hostton)
-STUB_FAIL(timer_delete)
 STUB_FAIL(sigwaitinfo)
 STUB_FAIL(posix_spawn_file_actions_addchdir_np)
 

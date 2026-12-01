@@ -449,6 +449,11 @@ When the AppImage starts through a shell script, the program is taken from the `
 desktop file. Libraries the AppImage expects from its host (libstdc++ and similar) can be supplied with
 `--runtime <dir>`, a directory of Linux copies of them. A program that opens plugins with `dlopen` (Qt and GTK
 programs do) needs `--plugin-dir <dir>` on `translate`; `convert` also scans the AppDir's `usr/plugins`.
+The same holds for any module a program opens by a name it only builds at run time, such as the C extensions of a
+language runtime (Ruby's `monitor.so`, `etc.so`, `stringio.so` under `/usr/lib/x86_64-linux-gnu/ruby/<version>`): copy the
+`.so` files you expect it to load into one directory, put the libraries they need in a `--lib-dir`, and pass that directory
+with `--plugin-dir`. Each becomes `<name>.so.dll` beside the executable, and `dlopen("any/dir/name.so")` finds it by its base name.
+A module that was not translated this way fails with "cannot open shared object file". Name each file once: the bundle is flat.
 
 You can also drive the translator directly:
 

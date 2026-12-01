@@ -17,6 +17,8 @@ import subprocess
 import sys
 import tempfile
 
+from modules import RUN_TIME_MODULES
+
 SHIM_PROVIDED = {"libc.so.6", "libm.so.6", "libdl.so.2", "libpthread.so.0", "librt.so.1"}
 TIMEOUT_SECONDS = 30
 FIXED_MTIME = 1700000000
@@ -26,9 +28,6 @@ DATA_DIRECTORIES = ["share/gnuplot", "lib/gnuplot", "share/tcltk", "share/fish",
 # under /usr: data the staged programs read at run time
 ROOT_DIRECTORIES = ["lib/terminfo", "etc/terminfo", "etc/fish", "etc/gnuplot"]  # under /: the overlay also covers /lib and /etc
 DATA_FILES = [("/usr/lib/file/magic.mgc", "usr/share/misc/magic.mgc"), ("/usr/lib/file/magic.mgc", "usr/lib/file/magic.mgc")]
-# Programs that dlopen plugins: staged under OUT_DIR/stage/plugins/<program>, named as the program opens them, with the libraries they need.
-# Graphviz: the core renderers, the dot and neato layouts and the pango text renderer (the config file lists it, so Linux loads it too).
-PLUGINS = {"dot": ("/usr/lib/x86_64-linux-gnu/graphviz", ["libgvplugin_core.so.6", "libgvplugin_dot_layout.so.6", "libgvplugin_neato_layout.so.6", "libgvplugin_pango.so.6"])}
 ENVIRONMENT = {"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8", "TERM": "dumb", "TZ": "UTC"}
 
 
@@ -37,34 +36,25 @@ def libraries(path: str) -> list[str]:
     return [parts[-2] for parts in (line.split() for line in result.stdout.splitlines()) if "=>" in parts and parts[-2].startswith("/")]
 
 
-def stage(binary: str, out_dir: str) -> str | None:
-    path = binary if os.path.isabs(binary) and os.access(binary, os.X_OK) else shutil.which(binary, path="/usr/bin")
-    if path is None:
-        return None
-    shutil.copy(path, f"{out_dir}/stage/bin/{os.path.basename(binary)}")
+def stage_libraries(path: str, out_dir: str) -> None:
     for library in libraries(path):
         base = os.path.basename(library)
         destination = f"{out_dir}/stage/libs/{base}"
         if base not in SHIM_PROVIDED and not base.startswith("ld-linux") and not os.path.exists(destination):
             shutil.copy(os.path.realpath(library), destination)
+
+
+def stage(binary: str, out_dir: str) -> str | None:
+    path = binary if os.path.isabs(binary) and os.access(binary, os.X_OK) else shutil.which(binary, path="/usr/bin")
+    if path is None:
+        return None
+    shutil.copy(path, f"{out_dir}/stage/bin/{os.path.basename(binary)}")
+    stage_libraries(path, out_dir)
+    if os.path.basename(binary) in RUN_TIME_MODULES:
+        directory, names = RUN_TIME_MODULES[os.path.basename(binary)]
+        for name in names:
+            stage_libraries(f"/{directory}/{name}", out_dir)
     return path
-
-
-def stage_plugins(binary: str, out_dir: str) -> None:
-    """Copies the program's plugins (see PLUGINS) and the libraries they need next to the other staged libraries."""
-    if binary not in PLUGINS:
-        return
-    source, names = PLUGINS[binary]
-    destination = f"{out_dir}/stage/plugins/{binary}"
-    os.makedirs(destination, exist_ok=True)
-    for name in names:
-        real = os.path.realpath(f"{source}/{name}")
-        shutil.copy(real, f"{destination}/{name}")
-        for library in libraries(real):
-            base = os.path.basename(library)
-            target = f"{out_dir}/stage/libs/{base}"
-            if base not in SHIM_PROVIDED and not base.startswith("ld-linux") and not os.path.exists(target):
-                shutil.copy(os.path.realpath(library), target)
 
 
 def stage_data(out_dir: str) -> None:
@@ -130,9 +120,6 @@ def main() -> None:
     os.makedirs(f"{out_dir}/stage/libs", exist_ok=True)
     stage_data(out_dir)
     paths = {binary: stage(binary, out_dir) for binary in sorted({c["binary"] for c in cases})}
-    for binary, path in paths.items():
-        if path:
-            stage_plugins(binary, out_dir)
     results = {}
     for case in cases:
         path = paths[case["binary"]]

@@ -18,6 +18,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from modules import RUN_TIME_MODULES
+
 REPO = Path(__file__).resolve().parent.parent.parent
 TRANSLATOR = REPO / "translator" / "target" / "release" / "crossport.exe"
 SHIM = REPO / "build" / "shim" / "crossport_libc.dll"
@@ -32,6 +34,20 @@ def stop_bus() -> None:
     subprocess.run(["taskkill", "/F", "/IM", "crossport-bus.exe"], capture_output=True)
 
 
+def gather_modules(binary: str, out_dir: Path) -> list[str]:
+    """Copies the program's run-time modules (see modules.py) into one scratch directory and returns the --plugin-dir flags."""
+    found = RUN_TIME_MODULES.get(Path(binary).name)
+    if found is None:
+        return []
+    relative, names = found
+    target = out_dir / "modules" / Path(binary).name
+    shutil.rmtree(target, ignore_errors=True)
+    target.mkdir(parents=True)
+    for name in names:
+        shutil.copy(out_dir / "appdir" / relative / name, target / name)
+    return ["--plugin-dir", str(target)]
+
+
 def translate(binary: str, out_dir: Path) -> tuple[Path | None, str]:
     """Translates one staged program. Returns the executable, or None and the translator's last message."""
     stop_bus()
@@ -39,10 +55,7 @@ def translate(binary: str, out_dir: Path) -> tuple[Path | None, str]:
     bundle = out_dir / "bundles" / name
     shutil.rmtree(bundle, ignore_errors=True)
     command = [str(TRANSLATOR), "translate", str(out_dir / "stage" / "bin" / name), "--lib-dir", str(out_dir / "stage" / "libs"),
-               "--shim", str(SHIM), "--out", str(bundle)]
-    plugins = out_dir / "stage" / "plugins" / name
-    if plugins.is_dir():
-        command += ["--plugin-dir", str(plugins)]
+               "--shim", str(SHIM), "--out", str(bundle)] + gather_modules(binary, out_dir)
     try:
         result = subprocess.run(command, capture_output=True, text=True, timeout=TRANSLATE_TIMEOUT)
     except subprocess.TimeoutExpired:
