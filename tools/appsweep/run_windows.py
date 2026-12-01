@@ -2,7 +2,7 @@
 File: tools/appsweep/run_windows.py
 Purpose: The Windows half of the application sweep: translate each staged program, run every case on Windows and compare with what Linux did
 Author: Akilesh
-Date: 2026-11-24
+Date: 2026-12-01
 
 Usage: python run_windows.py CASES_JSON OUT_DIR REPORT_JSON   (after run_linux.py has filled OUT_DIR)
 Needs translator/target/release/crossport.exe and build/shim/crossport_libc.dll in the repository.
@@ -40,6 +40,9 @@ def translate(binary: str, out_dir: Path) -> tuple[Path | None, str]:
     shutil.rmtree(bundle, ignore_errors=True)
     command = [str(TRANSLATOR), "translate", str(out_dir / "stage" / "bin" / name), "--lib-dir", str(out_dir / "stage" / "libs"),
                "--shim", str(SHIM), "--out", str(bundle)]
+    plugins = out_dir / "stage" / "plugins" / name
+    if plugins.is_dir():
+        command += ["--plugin-dir", str(plugins)]
     try:
         result = subprocess.run(command, capture_output=True, text=True, timeout=TRANSLATE_TIMEOUT)
     except subprocess.TimeoutExpired:
