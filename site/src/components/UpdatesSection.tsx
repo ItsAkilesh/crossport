@@ -2,7 +2,7 @@
  * File: site/src/components/UpdatesSection.tsx
  * Purpose: The "Latest" section: recent changes from the changelog
  * Author: Akilesh
- * Date: 2026-11-06
+ * Date: 2026-12-01
  */
 
 import { TOOLKIT_SCREENSHOTS, UPDATES } from "../content/updates";
@@ -15,7 +15,7 @@ export function UpdatesSection() {
       id="latest"
       eyebrow="Latest"
       title="What changed most recently."
-      intro="Taken from the changelog: Milestone 7 reached a real Qt application and a real GTK application with windows, and the Windows installer arrived."
+      intro="Taken from the changelog. Version 0.7.23 is current: of Ubuntu's 488 dynamically linked /usr/bin programs, 421 (86%) translate and 361 (74%) match Linux. The latest application sweep matches Linux on 154 of 171 invocations."
     >
       <ol className="updates" aria-label="Recent changes">
         {UPDATES.map((update) => (

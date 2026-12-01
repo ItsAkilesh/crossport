@@ -2,9 +2,9 @@
  * File: site/src/content/updates.ts
  * Purpose: The latest changes and the installer screenshots shown on the page, taken from CHANGELOG.md, docs/ROADMAP.md and installer/README.md
  * Author: Akilesh
- * Date: 2026-11-06
+ * Date: 2026-12-01
  *
- * Mirrors CHANGELOG.md (0.7.5 to 0.7.15 and the installer entry); when those change, change this. The screenshots
+ * Mirrors CHANGELOG.md (0.7.5 to 0.7.23 and the installer entry); when those change, change this. The screenshots
  * are the ones in docs/images, copied to public/screens, including the gedit window.
  */
 
@@ -15,6 +15,42 @@ export interface Update {
 }
 
 export const UPDATES: readonly Update[] = [
+  {
+    version: "0.7.23",
+    title: "Long double math, fts, barriers and wide conversions",
+    summary:
+      "The fourth application sweep (interpreters, shells, cmake, gnuplot, archive and terminal tools) found more missing functions, and they now exist: about fifty long double math functions, the wcstol family and wcstod, POSIX barriers, preadv and pwritev, and the fts directory walk in glibc's layout. Of 171 invocations, 154 match Linux, 7 differ and 10 programs do not translate.",
+  },
+  {
+    version: "0.7.22",
+    title: "Local time zones, and a bound on zero-filled memory",
+    summary:
+      "localtime, mktime, ctime and tzset used UTC for every program. The zone now follows TZ as glibc does, or the Windows time zone with its daylight saving rules, so a translated date prints local time. The translator also bounds a module's zero-filled part at 64 MiB after the fuzzer found a tiny file that demanded 2.6 GB.",
+  },
+  {
+    version: "0.7.21",
+    title: "C++ locales and the wide printf family",
+    summary:
+      "locale_t now has glibc's layout, so C++ programs that convert case through std::ctype work. printf formats wide strings and long doubles, swprintf and its relatives exist, and getopt_long_only matches GNU as. A third sweep of binutils, compressors, XML, PDF and image tools matches Linux on 135 of 140 invocations.",
+  },
+  {
+    version: "0.7.20",
+    title: "glibc's option messages",
+    summary:
+      "getopt prints glibc's messages for unknown, ambiguous and incomplete options, which fixed 13 programs in the survey. Exit statuses keep their low eight bits, the environment table ends at the first NULL entry, and fopencookie works.",
+  },
+  {
+    version: "0.7.19",
+    title: "Stock GNU Make, bash, perl, git and openssl run",
+    summary:
+      "A successful open no longer leaves errno set to EMFILE, statx exists, and semaphores, timed locks and many small calls were added. A second sweep of 105 invocations matches Linux on 100. Remaining gaps: fork, the X11 client library for ffmpeg and ImageMagick, and a glibc loader data symbol.",
+  },
+  {
+    version: "0.7.18",
+    title: "A real regex engine, and a survey of 488 programs",
+    summary:
+      "POSIX and GNU regular expressions replace a stub that always failed, checked against glibc on 100 patterns. A survey of Ubuntu's dynamically linked /usr/bin programs drove the missing functions: the group and password databases, alarm, tmpfile, obstacks and more. Stock grep, sed, find, tar, diff and sort run translated.",
+  },
   {
     version: "0.7.15",
     title: "gedit (GTK 3) runs and takes typing",
