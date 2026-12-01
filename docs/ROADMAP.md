@@ -141,9 +141,10 @@ matching Linux. Text clipboard bridged with Windows, and a real SDL2 program (SD
   with a differential or smoke test and the pass-rate ratchet.
 - **Status (2026-12-01, version 0.7.27):** fuzzing runs in CI (a smoke run per pull request and a long scheduled run), and the
   corpus grows through compatibility surveys and application sweeps rather than AppImages alone. Of Ubuntu's 488 dynamically linked
-  `/usr/bin` programs, 439 translate (90%) and 372 match Linux's `--version` output (76%). The latest application sweep gives 162 of 169 invocations
-  over 133 programs matching Linux; five differ (`rsync` on a socket write, cmake and php data staging, ImageMagick `xc:`) and `ffmpeg`
-  does not translate (128-bit float math). Added since 0.7.23: `fork` as a copy-on-write process clone (DESIGN), POSIX timers, run-time
+  `/usr/bin` programs, 439 translate (90%) and 372 match Linux's `--version` output (76%). The latest application sweep gives 163 of 169 selected invocations
+  over 133 programs matching Linux (a workload-level result; the survey and sweep drove development, so neither is an unbiased estimate);
+  four invocations differ (`rsync` on a socket write after forking, `cmake` root derivation, ImageMagick `xc:`) and the two `ffmpeg`
+  invocations do not translate (128-bit float math). Added since 0.7.23: `fork` as a copy-on-write process clone (DESIGN), POSIX timers, run-time
   module loading, overlapping thread-local groups, `_rtld_global_ro` (`dot`), about 160 X11 client stubs and complex math. Known gaps:
   asynchronous signals, 128-bit float math, the rest of the X11 client library, and only the forking thread in a `fork` child. Still to do: the performance report, mapping crash addresses to original ELF functions,
   and the 50-AppImage ratchet.

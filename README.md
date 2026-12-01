@@ -181,13 +181,16 @@ What runs today:
   copy-on-write process clone (0.7.18 to 0.7.27). `fish` and Graphviz `dot` translate.
 
 **Compatibility survey.** Of the 488 dynamically linked programs in Ubuntu's `/usr/bin`, 439 (90%) translate and
-372 (76%) match Linux's `--version` output.
+372 (76%) match Linux's `--version` output. This survey and the sweep below were used to find and fix defects, so they show how far
+development got; they are not an unbiased estimate for programs we have never seen, and "match" here means one `--version` run
+produces the same output and exit code, not that the program is fully supported.
 
 **Application sweep.** `tools/appsweep` runs real programs on Linux (in WSL) and translated on Windows and compares
 standard output, standard error, exit code and every file written. The latest sweep (interpreters, shells, cmake,
-gnuplot, archive and terminal tools) gives 162 of 169 invocations over 133 programs matching Linux. Five differ
-(`rsync` stops on a socket write, cmake and php need their data directories staged, ImageMagick `convert` with an
-`xc:` pseudo-image) and `ffmpeg` does not translate, because it needs 128-bit float math. About 160 X11 client
+gnuplot, archive and terminal tools) gives 163 of 169 selected invocations over 133 programs matching Linux (a workload-level result, not a general
+compatibility rate). Four invocations differ (`rsync` stops on a socket write after forking, `cmake` cannot find its root
+directory because the sweep layout lacks a `bin` path, ImageMagick `convert` with an `xc:` pseudo-image) and the two `ffmpeg`
+invocations do not translate, because it needs 128-bit float math. About 160 X11 client
 functions are stubbed as "not available" so `convert`, `gnuplot` and `ffmpeg`-class programs can start. Known gaps:
 asynchronous signals, 128-bit float math, the rest of the X11 client library, and only the forking thread exists in a
 `fork` child.
