@@ -2,7 +2,7 @@
   File: README.md
   Purpose: The single guide to Crossport: why it exists, how it works, what is built, how to install and use it, and how to run the harness.
   Author: Akilesh
-  Date: 2026-12-01
+  Date: 2026-12-02
 -->
 
 <h1 align="center">
@@ -21,7 +21,7 @@
 > only affordable way to be everywhere at once. So let us make the other way affordable: build it
 > once, run it natively on every desktop, and keep the browser for browsing.
 >
-> <sub>Crossport is a working name and the project is at an early stage (version 0.7.23). It translates real command-line
+> <sub>Crossport is a working name and the project is at an early stage (version 0.7.27). It translates real command-line
 > AppImages and stock Linux programs, and runs SDL2, Vulkan, OpenGL and EGL programs, a Qt application and a GTK application.
 > A Windows installer and an AppImage launcher exist and a tagged release publishes them, but no release has been cut yet: see [Install Crossport with the installer](#install-crossport-with-the-installer) to build one, or [Use Crossport on Windows](#use-crossport-on-windows) for the command line.</sub>
 
@@ -163,7 +163,7 @@ starting with command-line tools, then Vulkan and GUI applications.
 
 ## Status
 
-Early, at version 0.7.23. Milestones 0 to 7 meet their exit criteria. Milestone 8 (everyday use) is built but
+Early, at version 0.7.27. Milestones 0 to 7 meet their exit criteria. Milestone 8 (everyday use) is built but
 blocked on a signing certificate and a run on a clean machine, Milestone 9 (corpus growth and hardening) is in
 progress, and Milestone 10 (macOS) needs Apple hardware.
 
@@ -177,18 +177,22 @@ What runs today:
 - KeePassXC (Qt 6) and gedit (GTK 3) show their windows and take input; CI checks that the window has drawn contents.
 - Stock Linux programs run translated: GNU coreutils, grep, sed, find, tar, bash, dash, zsh, make, perl, git and
   openssl, among others. The shim has a POSIX and GNU regex engine, local time zones with daylight saving, long
-  double math, wide-string conversions, the `fts` directory walk and barriers (0.7.18 to 0.7.23).
+  double math, wide-string conversions, the `fts` directory walk and barriers, POSIX timers, complex math, run-time module loading (Ruby loads its C extensions) and `fork`, which is a
+  copy-on-write process clone (0.7.18 to 0.7.27). `fish` and Graphviz `dot` translate.
 
-**Compatibility survey.** Of the 488 dynamically linked programs in Ubuntu's `/usr/bin`, 421 (86%) translate and
-361 (74%) match Linux on `--version` and the other checks of the survey.
+**Compatibility survey.** Of the 488 dynamically linked programs in Ubuntu's `/usr/bin`, 439 (90%) translate and
+372 (76%) match Linux's `--version` output.
 
 **Application sweep.** `tools/appsweep` runs real programs on Linux (in WSL) and translated on Windows and compares
-standard output, standard error, exit code and every file written. The fourth sweep (interpreters, shells, cmake,
-gnuplot, archive and terminal tools) gives 154 of 171 invocations matching Linux, 7 differing, and 10 programs not
-translating. The known gaps are `fork`, the breadth of the X11 client library (ffmpeg, ImageMagick `convert` and
-gnuplot need more of it) and `dlopen` of ELF `.so` files.
+standard output, standard error, exit code and every file written. The latest sweep (interpreters, shells, cmake,
+gnuplot, archive and terminal tools) gives 162 of 169 invocations over 133 programs matching Linux. Five differ
+(`rsync` stops on a socket write, cmake and php need their data directories staged, ImageMagick `convert` with an
+`xc:` pseudo-image) and `ffmpeg` does not translate, because it needs 128-bit float math. About 160 X11 client
+functions are stubbed as "not available" so `convert`, `gnuplot` and `ffmpeg`-class programs can start. Known gaps:
+asynchronous signals, 128-bit float math, the rest of the X11 client library, and only the forking thread exists in a
+`fork` child.
 
-What is not done: sound, D-Bus dialogs and the clipboard for toolkit applications, `fork`, and the first signed
+What is not done: sound, D-Bus dialogs and the clipboard for toolkit applications, and the first signed
 release; see docs/ROADMAP.md and [CHANGELOG.md](CHANGELOG.md).
 
 The verification harness came first so every step has fast, objective feedback: a `difftest` runner
@@ -206,7 +210,7 @@ installed system-wide, no registry keys are written and no administrator rights 
 
 | Kind of AppImage | Status |
 |---|---|
-| Command-line tools (the corpus has Lua, SQLite and jq; 421 of 488 stock `/usr/bin` programs translate) | Works. Output matches Linux byte for byte for the corpus; 361 of the 488 match in the survey. Programs that call `fork` do not run. |
+| Command-line tools (the corpus has Lua, SQLite and jq; 439 of 488 stock `/usr/bin` programs translate) | Works. Output matches Linux byte for byte for the corpus; 372 of the 488 match in the survey. `fork` works as a process clone, but asynchronous signals are not done. |
 | C++ programs that use exceptions, threads, sockets, pipes or child processes | Works in the test corpus. |
 | Vulkan programs (offscreen and in a window) | Works. Needs a Windows Vulkan driver. |
 | SDL2 programs using the X11 driver (windows, software drawing, keyboard, mouse) | Works for the test programs. |
