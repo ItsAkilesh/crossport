@@ -26,6 +26,7 @@ DATA_DIRECTORIES = ["share/gnuplot", "lib/gnuplot", "share/tcltk", "share/fish",
                     "share/rubygems-integration", "share/terminfo", "share/xml", "share/sgml", "share/ghostscript", "share/poppler", "share/units", "share/figlet", "share/misc", "share/file", "share/perl", "share/perl5", "share/git-core", "lib/x86_64-linux-gnu/perl",
                     "lib/x86_64-linux-gnu/perl-base", "lib/x86_64-linux-gnu/graphviz", "share/graphviz", "share/ImageMagick-6", "lib/git-core", "share/zoneinfo"]
 # under /usr: data the staged programs read at run time
+PREFIX_DIRECTORIES = ["share/cmake-3.28"]  # under /usr: found relative to the program (cmake derives its root from its own path)
 ROOT_DIRECTORIES = ["lib/terminfo", "etc/terminfo", "etc/fish", "etc/gnuplot", "etc/fonts"]  # under /: the overlay also covers /lib and /etc
 DATA_FILES = [("/usr/lib/file/magic.mgc", "usr/share/misc/magic.mgc"), ("/usr/lib/file/magic.mgc", "usr/lib/file/magic.mgc")]
 ENVIRONMENT = {"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8", "TERM": "dumb", "TZ": "UTC"}
@@ -57,15 +58,25 @@ def stage(binary: str, out_dir: str) -> str | None:
     return path
 
 
+def copy_tree(source: str, destination: str) -> None:
+    """Copies a directory, following symbolic links, so a link such as zoneinfo/UTC becomes the file it names.
+    (shutil.copytree resolves a relative link against the current directory and drops it as dangling.)"""
+    os.makedirs(destination, exist_ok=True)
+    subprocess.run(["cp", "-rL", "--", f"{source}/.", destination], check=False, stderr=subprocess.DEVNULL)
+
+
 def stage_data(out_dir: str) -> None:
     """Copies the programs' data directories into OUT_DIR/appdir/usr, which the shim uses as the system root (APPDIR)."""
     for name in DATA_DIRECTORIES:
         source = f"/usr/{name}"
         if os.path.isdir(source):
-            shutil.copytree(source, f"{out_dir}/appdir/usr/{name}", symlinks=False, dirs_exist_ok=True, ignore_dangling_symlinks=True)
+            copy_tree(source, f"{out_dir}/appdir/usr/{name}")
     for name in ROOT_DIRECTORIES:
         if os.path.isdir(f"/{name}"):
-            shutil.copytree(f"/{name}", f"{out_dir}/appdir/{name}", symlinks=False, dirs_exist_ok=True, ignore_dangling_symlinks=True)
+            copy_tree(f"/{name}", f"{out_dir}/appdir/{name}")
+    for name in PREFIX_DIRECTORIES:
+        if os.path.isdir(f"/usr/{name}"):
+            copy_tree(f"/usr/{name}", f"{out_dir}/bundles/{name}")
     for source, relative in DATA_FILES:
         if os.path.exists(source):
             os.makedirs(os.path.dirname(f"{out_dir}/appdir/{relative}"), exist_ok=True)
