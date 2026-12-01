@@ -5,6 +5,16 @@ being worked on. A feature commit that adds user-visible capability (a new flag,
 that runs) bumps the patch number; a fix does not. The version lives in `translator/Cargo.toml` and is
 bumped in the same commit as the change. Releases are tagged by the maintainer, not by automation.
 
+## 0.7.24
+
+- Programs that link the whole X11 client library can now start. About 160 Xlib, XRender, XFixes, XInput2, XRandR, XShm, Xdbe, Xcursor and Xrm entry points
+  that the shim does not implement are bound to stubs that report "not available" (`shim/xlib_absent.c`). The extension-query functions return False, which is how a
+  server says an extension is absent, so ImageMagick's `convert`, `gnuplot` and `ffmpeg` take their non-X paths when run headless.
+- Small C library additions (`shim/libc_sweep5.c`): `swab`, `ftime`, `wctrans`, `towctrans`, `scalbn`, `llrint`, `versionsort64`, `__isoc23_vsscanf`,
+  `__recvfrom_chk`, and no-op or failing forms of `mlockall`, `pthread_setcanceltype`, the process-shared attribute setters, `sched_getparam`, `shm_open` and a few lookups.
+  The corpus case `libc_sweep5` compares them with Linux.
+- `pthread_mutexattr_settype` accepts `PTHREAD_MUTEX_ADAPTIVE_NP` (as a normal mutex), which `dig` needs.
+
 ## 0.7.23
 
 - The fourth application sweep (interpreters, shells, cmake, gnuplot, archive and terminal tools) found more missing functions; they now exist.
