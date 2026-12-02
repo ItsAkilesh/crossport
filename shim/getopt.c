@@ -2,10 +2,11 @@
  * File: shim/getopt.c
  * Purpose: getopt, getopt_long and getopt_long_only with GNU argument permutation, and the optarg, optind, opterr, optopt globals
  * Author: Akilesh
- * Date: 2026-11-24
+ * Date: 2026-12-01
  *
  * Error messages use glibc's wording. Non-option arguments are moved to the end as the scan goes (GNU behaviour) unless the option string
- * starts with '+' or POSIXLY_CORRECT is set. Setting optind to 0 restarts the scan.
+ * starts with '+' or POSIXLY_CORRECT is set. If it starts with '-', each non-option argument is returned in order as option 1, with the
+ * argument in optarg (GNU as collects its input files this way). Setting optind to 0 restarts the scan.
  */
 
 #include <string.h>
@@ -58,7 +59,8 @@ static int g_nonoption_start = -1;
 static int g_nonoption_end = -1;
 static int g_is_silent; /* the option string began with ":": no messages, and a missing argument is reported as ":" */
 
-enum { FLAG_PERMUTE = 1, FLAG_ALLARGS = 2, FLAG_LONGONLY = 4 };
+enum { FLAG_PERMUTE = 1, FLAG_IN_ORDER = 2, FLAG_LONGONLY = 4 };
+#define NON_OPTION_RESULT 1 /* what an option string starting with '-' returns for each non-option argument */
 
 /* Prints "program: " followed by a message built from one string (glibc's wording, quotes included); only when opterr is set. */
 static SYSV void report(const char *program, const char *format, const char *first, const char *second)
@@ -262,6 +264,11 @@ static SYSV int scan(int argc, char **argv, const char *options, const LongOptio
             }
             const char *word = argv[(*p_optind)];
             if (word[0] != '-' || word[1] == '\0') {
+                if (flags & FLAG_IN_ORDER) {
+                    (*p_optarg) = (char *)word;
+                    (*p_optind)++;
+                    return NON_OPTION_RESULT;
+                }
                 if (!(flags & FLAG_PERMUTE)) {
                     return END_OF_OPTIONS;
                 }
@@ -300,7 +307,10 @@ static SYSV int dispatch(int argc, char **argv, const char *options, const LongO
 {
     locate_globals();
     int flags = is_long_only ? FLAG_LONGONLY : 0;
-    if (options != NULL && options[0] == '+') {
+    if (options != NULL && options[0] == '-') {
+        options++;
+        flags |= FLAG_IN_ORDER;
+    } else if (options != NULL && options[0] == '+') {
         options++;
     } else if (sysv_getenv("POSIXLY_CORRECT") == NULL) {
         flags |= FLAG_PERMUTE;

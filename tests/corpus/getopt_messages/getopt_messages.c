@@ -1,9 +1,9 @@
 /*
  * File: tests/corpus/getopt_messages/getopt_messages.c
  * Purpose: Compares the option parser's results and its error messages with glibc: short options, long options, abbreviations, ambiguity,
- *          missing and unexpected arguments, and "--word" given to plain getopt
+ *          missing and unexpected arguments, "--word" given to plain getopt, and an option string that starts with "-"
  * Author: Akilesh
- * Date: 2026-11-24
+ * Date: 2026-12-01
  */
 
 #define _GNU_SOURCE
@@ -53,6 +53,11 @@ static const Case CASES[] = {
     {"o:v", 2, {"prog", "-unknown"}},
     {"o:v", 2, {"prog", "-vo", "x"}},
     {"vVn:m::p", 2, {"prog", "--verbose", "-p", "-zzz"}},
+    /* A leading '-' returns each non-option argument as option 1 (GNU as collects its input files this way) */
+    {"-o:v", 2, {"prog", "-o", "out.o", "in.s"}},
+    {"-o:v", 2, {"prog", "first.s", "-v", "second.s", "-", "-o", "x"}},
+    {"-vVn:", 1, {"prog", "a", "--need", "n", "b", "--", "c"}},
+    {"-ab:", 0, {"prog", "x", "-a", "y"}},
 };
 
 static void run(const Case *test)
