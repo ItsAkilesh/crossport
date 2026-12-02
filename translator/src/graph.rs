@@ -1,13 +1,13 @@
 // File: translator/src/graph.rs
 // Purpose: Load the executable and every bundled library it needs into a module graph with a safe initialisation order
 // Author: Akilesh
-// Date: 2026-11-06
+// Date: 2026-12-01
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use crate::analyze::analyze;
-use crate::elf_model::ElfInfo;
+use crate::elf_model::{DynSymbol, ElfInfo};
 use crate::error::TranslateError;
 use crate::naming::ModuleName;
 use crate::source::{LibrarySource, SearchContext, MAX_ELF_BYTES};
@@ -70,6 +70,8 @@ pub struct Module {
     pub exports: HashMap<String, usize>,
     /// Same for exported thread-local symbols, whose values are TLS offsets, not addresses.
     pub tls_exports: HashMap<String, usize>,
+    /// Exported names defined at several addresses (see `ambiguous_names`).
+    pub ambiguous_exports: HashSet<String>,
 }
 
 impl Module {
@@ -79,15 +81,8 @@ impl Module {
         origin: Option<PathBuf>,
     ) -> Result<Self, TranslateError> {
         let info = analyze(&data)?;
-        let mut exports = HashMap::new();
-        let mut tls_exports = HashMap::new();
-        for (index, symbol) in info.symbols.iter().enumerate() {
-            if symbol.is_exported() {
-                exports.entry(symbol.name.clone()).or_insert(index);
-            } else if symbol.is_tls_exported() {
-                tls_exports.entry(symbol.name.clone()).or_insert(index);
-            }
-        }
+        let (exports, tls_exports) = index_exports(&info.symbols);
+        let ambiguous_exports = ambiguous_names(&info.symbols);
         Ok(Self {
             name,
             info,
@@ -95,8 +90,51 @@ impl Module {
             origin,
             exports,
             tls_exports,
+            ambiguous_exports,
         })
     }
+}
+
+/// Maps each exported name to its symbol, address symbols and thread-local ones separately. A name with several versions maps to the
+/// default one, as the dynamic linker does for a reference that names no version: a definition the version table marks hidden is
+/// used only when nothing else defines the name.
+fn index_exports(symbols: &[DynSymbol]) -> (HashMap<String, usize>, HashMap<String, usize>) {
+    let mut exports: HashMap<String, usize> = HashMap::new();
+    let mut tls_exports: HashMap<String, usize> = HashMap::new();
+    for (index, symbol) in symbols.iter().enumerate() {
+        let target = if symbol.is_exported() {
+            &mut exports
+        } else if symbol.is_tls_exported() {
+            &mut tls_exports
+        } else {
+            continue;
+        };
+        match target.get(&symbol.name) {
+            Some(&kept) if !symbols[kept].is_hidden_version || symbol.is_hidden_version => {}
+            _ => {
+                target.insert(symbol.name.clone(), index);
+            }
+        }
+    }
+    (exports, tls_exports)
+}
+
+/// Names the module defines more than once at different addresses. ELF symbol versioning is how that happens (`foo@V1` and
+/// `foo@@V2` are two `.dynsym` entries named `foo`). Hidden versions are set aside (a reference that names no version never binds
+/// to them), so a name is ambiguous only when two default definitions disagree, and the resolver refuses a binding to it.
+fn ambiguous_names(symbols: &[DynSymbol]) -> HashSet<String> {
+    let mut first: HashMap<&str, u64> = HashMap::new();
+    let mut ambiguous = HashSet::new();
+    let defaults = symbols
+        .iter()
+        .filter(|s| (s.is_exported() || s.is_tls_exported()) && !s.is_hidden_version);
+    for symbol in defaults {
+        let address = symbol.address().unwrap_or(0);
+        if *first.entry(symbol.name.as_str()).or_insert(address) != address {
+            ambiguous.insert(symbol.name.clone());
+        }
+    }
+    ambiguous
 }
 
 /// A library the program loads with `dlopen` instead of linking against: a toolkit plugin.
@@ -416,8 +454,78 @@ fn cycle_error(stack: &[(usize, usize)], repeated: usize, modules: &[Module]) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::elf_model::{Definition, SymbolBinding};
     use crate::source::LoadedLibrary;
     use std::collections::HashMap as Map;
+
+    fn defined(name: &str, address: u64) -> DynSymbol {
+        DynSymbol {
+            name: name.to_string(),
+            binding: SymbolBinding::Global,
+            definition: Definition::Address(address),
+            size: 8,
+            is_tls: false,
+            is_ifunc: false,
+            is_hidden_version: false,
+        }
+    }
+
+    fn hidden(name: &str, address: u64) -> DynSymbol {
+        DynSymbol {
+            is_hidden_version: true,
+            ..defined(name, address)
+        }
+    }
+
+    #[test]
+    fn a_hidden_compatibility_version_never_hides_the_default() {
+        let symbols = [
+            hidden("wait", 0x10),
+            defined("wait", 0x20),
+            hidden("wait", 0x30),
+        ];
+        let (exports, _) = index_exports(&symbols);
+        assert_eq!(exports["wait"], 1, "the default version is the one bound");
+        assert!(ambiguous_names(&symbols).is_empty());
+    }
+
+    #[test]
+    fn a_name_with_only_hidden_versions_still_binds_to_the_first() {
+        let symbols = [hidden("old", 0x10), hidden("old", 0x20)];
+        let (exports, _) = index_exports(&symbols);
+        assert_eq!(exports["old"], 0);
+    }
+
+    #[test]
+    fn two_default_definitions_that_differ_are_ambiguous() {
+        let symbols = [defined("x", 1), hidden("x", 2), defined("x", 3)];
+        assert_eq!(ambiguous_names(&symbols), HashSet::from(["x".to_string()]));
+    }
+
+    #[test]
+    fn a_name_defined_twice_at_different_addresses_is_ambiguous() {
+        let symbols = [
+            defined("memcpy", 0x1000),
+            defined("read", 0x2000),
+            defined("memcpy", 0x3000),
+        ];
+        assert_eq!(
+            ambiguous_names(&symbols),
+            HashSet::from(["memcpy".to_string()])
+        );
+    }
+
+    #[test]
+    fn a_name_defined_twice_at_one_address_is_not_ambiguous() {
+        let symbols = [defined("alias", 0x1000), defined("alias", 0x1000)];
+        assert!(ambiguous_names(&symbols).is_empty());
+    }
+
+    #[test]
+    fn distinct_names_are_never_ambiguous() {
+        let symbols = [defined("a", 1), defined("b", 2)];
+        assert!(ambiguous_names(&symbols).is_empty());
+    }
 
     struct MemorySource(Map<String, Vec<u8>>);
 

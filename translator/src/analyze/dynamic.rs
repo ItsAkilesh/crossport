@@ -1,7 +1,7 @@
 // File: translator/src/analyze/dynamic.rs
 // Purpose: Read the PT_DYNAMIC table into a typed record of the addresses and values the analyzer needs
 // Author: Akilesh
-// Date: 2026-11-06
+// Date: 2026-12-01
 
 use object::elf;
 use object::read::elf::{Dyn, ProgramHeader};
@@ -30,6 +30,8 @@ pub(super) struct DynamicTable {
     pub symtab: u64,
     pub hash: u64,
     pub gnu_hash: u64,
+    /// `DT_VERSYM`: the address of the symbol version table, 0 when the module has none.
+    pub versym: u64,
     pub rela: u64,
     pub relasz: u64,
     pub jmprel: u64,
@@ -109,6 +111,7 @@ fn assign(table: &mut DynamicTable, tag: elf::DynamicTag, value: u64) {
         elf::DT_SYMTAB => table.symtab = value,
         elf::DT_HASH => table.hash = value,
         elf::DT_GNU_HASH => table.gnu_hash = value,
+        elf::DT_VERSYM => table.versym = value,
         elf::DT_RELA => table.rela = value,
         elf::DT_RELASZ => table.relasz = value,
         elf::DT_JMPREL => table.jmprel = value,

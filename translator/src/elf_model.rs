@@ -1,7 +1,7 @@
 // File: translator/src/elf_model.rs
 // Purpose: Plain data describing an analyzed ELF module, independent of the parser
 // Author: Akilesh
-// Date: 2026-11-06
+// Date: 2026-12-01
 
 use crate::ifunc::IfuncTable;
 
@@ -48,6 +48,8 @@ pub struct DynSymbol {
     pub is_tls: bool,
     /// `STT_GNU_IFUNC`: the value is a resolver, not the function itself.
     pub is_ifunc: bool,
+    /// The version table marks this definition hidden: a compatibility version that only a reference naming that version binds to.
+    pub is_hidden_version: bool,
 }
 
 impl DynSymbol {

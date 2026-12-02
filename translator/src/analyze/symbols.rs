@@ -1,7 +1,7 @@
 // File: translator/src/analyze/symbols.rs
 // Purpose: Count and read .dynsym using only PT_DYNAMIC data (no section headers needed)
 // Author: Akilesh
-// Date: 2026-11-06
+// Date: 2026-12-01
 
 use object::elf;
 use object::read::elf::Sym;
@@ -17,6 +17,8 @@ use crate::error::TranslateError;
 type SymEntry = elf::Sym64<Endianness>;
 
 pub(super) const SYMBOL_ENTRY_SIZE: u64 = 24;
+const VERSYM_ENTRY_SIZE: u64 = 2;
+const VERSYM_HIDDEN: u16 = 0x8000;
 const MAX_SYMBOLS: u64 = 1 << 22;
 const GNU_HASH_HEADER_SIZE: u64 = 16;
 const GNU_HASH_BLOOM_WORD_SIZE: u64 = 8;
@@ -105,13 +107,47 @@ pub(super) fn read(
     let entries = data
         .read_slice_at::<SymEntry>(base, count as usize)
         .map_err(|()| TranslateError::Elf("symbol table is outside the file".into()))?;
+    let hidden = hidden_versions(data, map, table, count);
     entries
         .iter()
-        .map(|entry| to_symbol(entry, strings))
+        .enumerate()
+        .map(|(index, entry)| {
+            to_symbol(entry, strings, hidden.get(index).copied().unwrap_or(false))
+        })
         .collect()
 }
 
-fn to_symbol(entry: &SymEntry, strings: &Strings<'_>) -> Result<DynSymbol, TranslateError> {
+/// Which symbols the version table marks hidden (bit 15 of the `DT_VERSYM` entry): older definitions kept for binaries linked against
+/// them. Versions only refine binding, so a missing or unreadable table gives no hidden symbols instead of an error.
+fn hidden_versions(
+    data: &[u8],
+    map: &AddressMap<'_>,
+    table: &DynamicTable,
+    count: u64,
+) -> Vec<bool> {
+    if table.versym == 0 {
+        return Vec::new();
+    }
+    let Ok(bytes) = mul(count, VERSYM_ENTRY_SIZE) else {
+        return Vec::new();
+    };
+    let Ok(offset) = map.file_offset(table.versym, bytes) else {
+        return Vec::new();
+    };
+    let Ok(entries) = data.read_slice_at::<elf::Versym<Endianness>>(offset, count as usize) else {
+        return Vec::new();
+    };
+    entries
+        .iter()
+        .map(|entry| entry.0.get(Endianness::Little).0 & VERSYM_HIDDEN != 0)
+        .collect()
+}
+
+fn to_symbol(
+    entry: &SymEntry,
+    strings: &Strings<'_>,
+    is_hidden_version: bool,
+) -> Result<DynSymbol, TranslateError> {
     let endian = Endianness::Little;
     let name = strings.get(entry.st_name(endian)).map_err(|()| {
         TranslateError::Elf("symbol name offset is outside the string table".into())
@@ -134,5 +170,6 @@ fn to_symbol(entry: &SymEntry, strings: &Strings<'_>) -> Result<DynSymbol, Trans
         size: entry.st_size(endian),
         is_tls: entry.st_type() == elf::STT_TLS,
         is_ifunc: entry.st_type() == elf::STT_GNU_IFUNC,
+        is_hidden_version,
     })
 }

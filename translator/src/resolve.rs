@@ -1,7 +1,7 @@
 // File: translator/src/resolve.rs
 // Purpose: Resolve symbol references once, at translation time, using ELF global scope lookup order
 // Author: Akilesh
-// Date: 2026-11-05
+// Date: 2026-12-01
 
 use std::collections::HashSet;
 
@@ -149,6 +149,12 @@ impl<'a> Resolver<'a> {
         name: &str,
     ) -> Result<Target, TranslateError> {
         let module = &self.graph.modules[definer];
+        if module.ambiguous_exports.contains(name) {
+            return Err(TranslateError::Unsupported(format!(
+                "{name} is defined at several addresses in {} (ELF symbol versions); versions are not supported",
+                module.name.as_str()
+            )));
+        }
         let index = *module
             .exports
             .get(name)

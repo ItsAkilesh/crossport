@@ -1,7 +1,7 @@
 // File: translator/src/ifunc.rs
 // Purpose: GNU indirect functions (STT_GNU_IFUNC and R_X86_64_IRELATIVE): a lazy trampoline per resolver, so a call reaches the chosen implementation
 // Author: Akilesh
-// Date: 2026-11-06
+// Date: 2026-12-01
 
 use crate::elf_model::{Definition, DynSymbol, LoadSegment, RelocKind, Relocation};
 use crate::error::TranslateError;
@@ -173,6 +173,7 @@ mod tests {
             size: 12,
             is_tls: false,
             is_ifunc: true,
+            is_hidden_version: false,
         }
     }
 
