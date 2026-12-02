@@ -149,18 +149,34 @@ const MAX_TABLE_ENTRIES: usize = 4096;
 /// Bytes in a position-independent jump table entry: a signed offset from the table's own address.
 const TABLE_ENTRY_BYTES: usize = 4;
 
-/// The code ranges as (start, end) addresses in the image.
+/// The code ranges as (start, end) addresses in the image, sorted by start so that `is_in_code` can binary-search them.
 fn code_spans(info: &ElfInfo) -> Vec<(u64, u64)> {
-    code_ranges(info)
-        .iter()
-        .map(|range| (RVA_BIAS + range.start, RVA_BIAS + range.start + range.len))
-        .collect()
+    coalesce(
+        code_ranges(info)
+            .iter()
+            .map(|range| (RVA_BIAS + range.start, RVA_BIAS + range.start + range.len))
+            .collect(),
+    )
 }
 
+/// Sorts the spans and merges those that overlap or touch, so that a binary search finds an address in any span that contains it.
+fn coalesce(mut spans: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
+    spans.sort_unstable();
+    let mut merged: Vec<(u64, u64)> = Vec::with_capacity(spans.len());
+    for (start, end) in spans {
+        match merged.last_mut() {
+            Some(last) if start <= last.1 => last.1 = last.1.max(end),
+            _ => merged.push((start, end)),
+        }
+    }
+    merged
+}
+
+/// Whether `address` lies in one of the sorted spans. The ranges of one module do not overlap, so the only candidate is the last
+/// span that starts at or before the address.
 fn is_in_code(spans: &[(u64, u64)], address: u64) -> bool {
-    spans
-        .iter()
-        .any(|&(start, end)| address >= start && address < end)
+    let after = spans.partition_point(|&(start, _)| start <= address);
+    after > 0 && address < spans[after - 1].1
 }
 
 /// Code addresses a computed jump (`jmp *%rax`) can land on, found from the instructions that name them: a RIP-relative `lea` of
@@ -522,6 +538,19 @@ mod tests {
         let sites = find_sites(&image, &info).expect("scans");
         assert_eq!(sites.len(), 1);
         assert!(!sites[0].group.is_empty());
+    }
+
+    #[test]
+    fn an_address_is_found_in_any_span_that_contains_it_even_when_spans_overlap() {
+        let spans = coalesce(vec![(100, 200), (150, 400), (500, 510), (20, 30)]);
+        assert_eq!(spans, vec![(20, 30), (100, 400), (500, 510)]);
+        for inside in [20, 29, 100, 399, 250, 500, 509] {
+            assert!(is_in_code(&spans, inside), "{inside} is inside");
+        }
+        for outside in [0, 19, 30, 99, 400, 499, 510, 1_000] {
+            assert!(!is_in_code(&spans, outside), "{outside} is outside");
+        }
+        assert!(!is_in_code(&[], 5));
     }
 
     #[test]
