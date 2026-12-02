@@ -3,7 +3,7 @@
  * Purpose: The rest of the small C library calls the second survey found missing: gettext's dngettext and __dcgettext, ctermid, the password
  *          lock, killpg, nice, thread names, signal descriptions, lockf, getsid, sync_file_range and the database end-of-iteration calls
  * Author: Akilesh
- * Date: 2026-11-24
+ * Date: 2026-12-01
  */
 
 #include <string.h>
@@ -17,6 +17,7 @@ LIBC_FN char *sysv_dcgettext(const char *domain, const char *message, int catego
 LIBC_FN char *sysv_strsignal(int number);
 LIBC_FN int sysv_kill(int pid, int signal_number);
 LIBC_FN int sysv_getpid(void);
+LIBC_FN int sysv_fsync(int fd);
 
 /* The C library's own gettext domain. */
 LIBC_DATA(char, _libc_intl_domainname[5]) = "libc";
@@ -93,13 +94,13 @@ LIBC_FN int sysv_getsid(int pid)
     return pid == 0 || pid == sysv_getpid() ? sysv_getpid() : shim_fail(LINUX_ESRCH);
 }
 
+/* Windows cannot flush a byte range, so the whole file is flushed: stronger than asked, never weaker. */
 LIBC_FN int sysv_sync_file_range(int fd, int64_t offset, int64_t length, unsigned flags)
 {
-    (void)fd;
     (void)offset;
     (void)length;
     (void)flags;
-    return 0;
+    return sysv_fsync(fd);
 }
 
 LIBC_FN void sysv_setservent(int keep_open)

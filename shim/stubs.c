@@ -13,6 +13,14 @@
 
 #include "libc_abi.h"
 
+LIBC_FN int sysv_fsync(int fd);
+
+/* syncfs flushes a whole file system; Windows has no equivalent, so the file the descriptor names is flushed (not a full guarantee). */
+LIBC_FN int sysv_syncfs(int fd)
+{
+    return sysv_fsync(fd);
+}
+
 /* Every symbol the translator was told to stub (crossport translate --stub-missing) is bound to this: it
  * ignores its arguments and returns 0, which reads as NULL, "no", or an empty result. */
 LIBC_FN int64_t sysv_crossport_unavailable(void)
@@ -200,7 +208,6 @@ STUB_NULL(pututxline)
 STUB_ZERO(setpriority)
 STUB_ZERO(utmpxname)
 STUB_ZERO(updwtmpx)
-STUB_ZERO(syncfs)
 STUB_ZERO(personality)
 STUB_ZERO(posix_spawnattr_setsigmask)
 STUB_FAIL(msgget)

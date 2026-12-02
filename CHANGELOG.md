@@ -7,6 +7,8 @@ bumped in the same commit as the change. Releases are tagged by the maintainer, 
 
 ## Unreleased
 
+- ELF symbol versions: the translator reads `DT_VERSYM` and binds an unversioned reference to the default definition, as the dynamic linker does, instead of silently taking the first definition of a name (libstdc++ defines `std::condition_variable::wait` in two versions). A name with two different default definitions is refused with an error. The survey is unchanged (439 translate, 372 match). Versioned references (`.gnu.version_r`) are still bound by name only.
+- `sync_file_range` and `syncfs` flush the file instead of returning success without writing. `docs/COMPAT_STUBS.md` lists every function that succeeds without its effect, by what a program loses.
 - Sockets work in a forked child: socket I/O, readiness, `dup`/`dup2` of a socket, `socketpair` and closing all work without Winsock there, and `dup`/`dup2` of a socket works outside fork too (it used to leave the new descriptor without socket state, so every later read or write failed with a stale `errno`). `rsync -a dir/ copy/` now copies the files correctly.
 - Other calls fixed for a forked child: relative paths, `localtime` (the zone in force at fork time), `setlocale` and the exit path (no locale-aware string compares).
 - A new corpus test in `tests/corpus/fork` per case above (socket pair, `dup2`, file calls, a pair made in a child, `localtime_r`, `exit()` with handlers).
