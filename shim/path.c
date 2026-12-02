@@ -128,7 +128,7 @@ static void make_absolute_in_clone(wchar_t *path, size_t count)
     }
 }
 
-int shim_path_to_wide(const char *linux_path, wchar_t *out, size_t out_count)
+static int convert_path(const char *linux_path, wchar_t *out, size_t out_count, int is_absolute_wanted)
 {
     if (linux_path == NULL || *linux_path == '\0') {
         return shim_fail(LINUX_ENOENT);
@@ -151,8 +151,20 @@ int shim_path_to_wide(const char *linux_path, wchar_t *out, size_t out_count)
     if (out[0] == SEPARATOR_WINDOWS && is_drive_prefix(out + 1)) {
         MoveMemory(out, out + 1, ((size_t)lstrlenW(out + 1) + 1) * sizeof(wchar_t));
     }
-    make_absolute_in_clone(out, out_count);
+    if (is_absolute_wanted) {
+        make_absolute_in_clone(out, out_count);
+    }
     return 0;
+}
+
+int shim_path_to_wide(const char *linux_path, wchar_t *out, size_t out_count)
+{
+    return convert_path(linux_path, out, out_count, 1);
+}
+
+int shim_path_to_wide_as_given(const char *linux_path, wchar_t *out, size_t out_count)
+{
+    return convert_path(linux_path, out, out_count, 0);
 }
 
 int shim_path_to_windows(const char *linux_path, char *out, size_t out_size)

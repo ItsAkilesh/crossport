@@ -2,7 +2,7 @@
  * File: shim/spawn.c
  * Purpose: posix_spawn with file actions, and the exec family as run-then-exit
  * Author: Akilesh
- * Date: 2026-10-29
+ * Date: 2026-12-01
  */
 
 #include <string.h>
@@ -153,7 +153,7 @@ static wchar_t *resolve_program(const char *path, int is_search)
 {
     wchar_t wide[SHIM_PATH_MAX];
     wchar_t found[SHIM_PATH_MAX];
-    if (shim_path_to_wide(path, wide, SHIM_PATH_MAX) != 0) {
+    if (shim_path_to_wide_as_given(path, wide, SHIM_PATH_MAX) != 0) {
         return NULL;
     }
     int has_directory = strchr(path, '/') != NULL;
