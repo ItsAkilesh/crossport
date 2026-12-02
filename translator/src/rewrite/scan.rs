@@ -2,7 +2,7 @@
 // Purpose: Find instructions with an FS-relative memory operand inside a module's real code ranges
 // Author: Akilesh
 // Date: 2026-12-01
-// Groups are refused where a jump from another range, or a computed jump in the same range, could land inside one.
+// Groups are refused where a jump from another range, a jump-table entry or an address-taken label could land inside one.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -34,18 +34,19 @@ const JUMP_BYTES: usize = 5;
 pub fn find_sites(image: &[u8], info: &ElfInfo) -> Result<Vec<Site>, TranslateError> {
     let mut sites: BTreeMap<u64, Site> = BTreeMap::new();
     let mut all_targets: HashSet<u64> = HashSet::new();
+    let spans = code_spans(info);
     for_each_range(image, info, &mut |instructions| {
         all_targets.extend(branch_targets(&instructions));
+        all_targets.extend(address_taken_targets(&instructions, image, &spans));
     })?;
     for_each_range(image, info, &mut |instructions| {
         let targets = &all_targets;
-        let is_table_dispatch = dispatches_through_table(&instructions);
         let mut found = Vec::new();
         for (index, instruction) in instructions.iter().enumerate() {
             if !uses_fs_memory(instruction) {
                 continue;
             }
-            let group = if instruction.len() < JUMP_BYTES && !is_table_dispatch {
+            let group = if instruction.len() < JUMP_BYTES {
                 choose_group(&instructions, index, targets)
             } else {
                 Vec::new()
@@ -56,9 +57,7 @@ pub fn find_sites(image: &[u8], info: &ElfInfo) -> Result<Vec<Site>, TranslateEr
                 group,
             });
         }
-        if !is_table_dispatch {
-            merge_overlapping_groups(&instructions, &mut found, targets);
-        }
+        merge_overlapping_groups(&instructions, &mut found, targets);
         for site in found {
             sites.entry(site.rva).or_insert(site);
         }
@@ -145,15 +144,67 @@ fn for_each_range(
     Ok(())
 }
 
-/// True when the range jumps through a register or a computed memory operand (a `switch` jump table, or a jump through a function
-/// pointer). Where such a jump lands is not known here, so no multi-instruction group is built in the range: a short access that
-/// needs one is reported as unsupported instead of risking a jump into the middle of a moved group. A jump through a
-/// RIP-relative slot (a tail call through the GOT) lands outside the range and does not count.
-fn dispatches_through_table(instructions: &[Instruction]) -> bool {
-    instructions.iter().any(|instruction| {
-        instruction.flow_control() == FlowControl::IndirectBranch
-            && !(instruction.op0_kind() == OpKind::Memory && instruction.is_ip_rel_memory_operand())
-    })
+/// The most entries read from one jump table; a table ends earlier at the first entry that does not point into code.
+const MAX_TABLE_ENTRIES: usize = 4096;
+/// Bytes in a position-independent jump table entry: a signed offset from the table's own address.
+const TABLE_ENTRY_BYTES: usize = 4;
+
+/// The code ranges as (start, end) addresses in the image.
+fn code_spans(info: &ElfInfo) -> Vec<(u64, u64)> {
+    code_ranges(info)
+        .iter()
+        .map(|range| (RVA_BIAS + range.start, RVA_BIAS + range.start + range.len))
+        .collect()
+}
+
+fn is_in_code(spans: &[(u64, u64)], address: u64) -> bool {
+    spans
+        .iter()
+        .any(|&(start, end)| address >= start && address < end)
+}
+
+/// Code addresses a computed jump (`jmp *%rax`) can land on, found from the instructions that name them: a RIP-relative `lea` of
+/// an address inside code (a label whose address is taken, as GCC's computed `goto` does), or of a `switch` jump table, whose
+/// entries are read as offsets from the table and kept while they point into code. A group must not hide any of these.
+fn address_taken_targets(
+    instructions: &[Instruction],
+    image: &[u8],
+    spans: &[(u64, u64)],
+) -> HashSet<u64> {
+    let mut found = HashSet::new();
+    let leas = instructions
+        .iter()
+        .filter(|i| i.mnemonic() == Mnemonic::Lea && i.is_ip_rel_memory_operand());
+    for instruction in leas {
+        let address = instruction.ip_rel_memory_address();
+        if is_in_code(spans, address) {
+            found.insert(address);
+        } else {
+            found.extend(table_targets(image, address, spans));
+        }
+    }
+    found
+}
+
+/// The code addresses the offsets in the table at `table` point to, up to the first entry that does not point into code.
+fn table_targets(image: &[u8], table: u64, spans: &[(u64, u64)]) -> Vec<u64> {
+    let mut targets = Vec::new();
+    let Ok(start) = usize::try_from(table) else {
+        return targets;
+    };
+    for index in 0..MAX_TABLE_ENTRIES {
+        let at = start.saturating_add(index * TABLE_ENTRY_BYTES);
+        let Some(bytes) = image.get(at..at.saturating_add(TABLE_ENTRY_BYTES)) else {
+            break;
+        };
+        let offset = i32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+        let target = table.wrapping_add_signed(i64::from(offset));
+        if !is_in_code(spans, target) {
+            break;
+        }
+        targets.push(target);
+    }
+    targets
 }
 
 /// The addresses direct branches and calls jump to, collected over every range of the module so that a jump from a split
@@ -416,13 +467,49 @@ mod tests {
     }
 
     #[test]
-    fn a_range_that_jumps_through_a_register_builds_no_group() {
-        // mov %rdx,%rcx ; mov %fs:(%rax),%rbx ; jmp *%rax (a jump table or function pointer: the landing places are unknown)
+    fn a_register_jump_alone_does_not_block_grouping() {
+        // mov %rdx,%rcx ; mov %fs:(%rax),%rbx ; jmp *%rax: nothing names an address inside the code, so no landing place is hidden
         let code = [0x48, 0x89, 0xd1, 0x64, 0x48, 0x8b, 0x18, 0xff, 0xe0];
         let (image, info, _) = with_code(&code);
         let sites = find_sites(&image, &info).expect("scans");
         assert_eq!(sites.len(), 1);
-        assert!(sites[0].group.is_empty());
+        assert!(!sites[0].group.is_empty());
+    }
+
+    #[test]
+    fn a_jump_table_entry_that_lands_on_a_group_blocks_it() {
+        // lea 0x9(%rip),%rdx (the table at 16) ; mov %rdx,%rcx ; mov %fs:(%rax),%rbx ; ret ; pad ; table: entry -6 (to the access at 10),
+        // then an entry that points outside the code, which ends the table
+        let mut code = vec![
+            0x48, 0x8d, 0x15, 0x09, 0x00, 0x00, 0x00, 0x48, 0x89, 0xd1, 0x64, 0x48, 0x8b, 0x18,
+            0xc3, 0x90,
+        ];
+        code.extend_from_slice(&(-6i32).to_le_bytes());
+        code.extend_from_slice(&0x7fff_ffffi32.to_le_bytes());
+        let (image, mut info, start) = with_code(&code);
+        info.code_ranges = vec![CodeRange {
+            start: start - RVA_BIAS,
+            len: 15,
+        }];
+        let sites = find_sites(&image, &info).expect("scans");
+        assert_eq!(sites.len(), 1);
+        assert!(
+            sites[0].group.is_empty(),
+            "a switch table entry lands on the access"
+        );
+    }
+
+    #[test]
+    fn an_address_taken_label_inside_a_group_blocks_it() {
+        // lea 0x3(%rip),%rax (the access at 10, a computed goto label) ; mov %rdx,%rcx ; mov %fs:(%rax),%rbx ; ret
+        let code = [
+            0x48, 0x8d, 0x05, 0x03, 0x00, 0x00, 0x00, 0x48, 0x89, 0xd1, 0x64, 0x48, 0x8b, 0x18,
+            0xc3,
+        ];
+        let (image, info, _) = with_code(&code);
+        let sites = find_sites(&image, &info).expect("scans");
+        assert_eq!(sites.len(), 1);
+        assert!(sites[0].group.is_empty(), "the label's address is taken");
     }
 
     #[test]

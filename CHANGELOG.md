@@ -12,7 +12,7 @@ bumped in the same commit as the change. Releases are tagged by the maintainer, 
 - A new corpus test in `tests/corpus/fork` per case above (socket pair, `dup2`, file calls, a pair made in a child, `localtime_r`, `exit()` with handlers).
 - Known: `rsync` still ends with exit code 16 because it signals its sibling with `SIGUSR2` and a signal sent to another process terminates it.
 
-- The thread-local rewrite refuses groups where a jump could land inside one: branch targets are collected across all code ranges (a split cold block can jump back into another range), and no multi-instruction group is built in a range that jumps through a register or computed address. A short access in such a range now fails translation (one survey program, `snap`, changes from translated to unsupported; the 372 version matches are unchanged).
+- The thread-local rewrite no longer moves a group that a jump could land inside: branch targets are collected across all code ranges (a split cold block can jump back into another range), and so are the addresses a computed jump can reach, found from RIP-relative `lea` of a label or of a `switch` jump table (its offsets are read while they point into code). A first version of this refused every function with a computed jump; that stopped `fish`, `cmake` and `libgomp` from translating, so it was replaced. The survey is unchanged (439 translate, 372 match).
 
 ## 0.7.27
 

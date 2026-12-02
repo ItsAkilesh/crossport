@@ -357,14 +357,16 @@ with their original targets), restores the register and jumps back. Two accesses
 cannot share a stub. When no group is safe the translator fails and shows the instruction.
 
 What the group rule does and does not establish. Branch targets are collected over every code range of the
-module, so a jump from a compiler-split cold block back into another range is seen. A computed jump (`jmp *%rax`, a
-`switch` jump table, a call-free jump through a function pointer) has landing places the translator does not
-recover, so in a range that contains one no multi-instruction group is built, and a short access there fails the
-translation. A jump through a RIP-relative slot (a tail call through the GOT) leaves the range and does not count.
-A branch into the middle of a group from another module, or from code the unwinder ranges do not cover, is not
-detected. The invariant claimed is therefore: no direct branch known from the module's own unwind ranges lands
-inside a moved group, and no group is moved in a function that dispatches through a table. It is not a proof that
-every accepted rewrite is safe.
+module, so a jump from a compiler-split cold block back into another range is seen. The places a computed jump
+(`jmp *%rax`) can land are found from the instructions that name them: a RIP-relative `lea` of an address inside code
+(a label whose address is taken) counts, and so does every entry of a `switch` jump table that such a `lea` points to
+(entries are read as 32-bit offsets from the table, up to 4096, while they point into code). A group never hides any
+of these. Not recovered: a table whose entries are absolute addresses or are reached without a `lea`, a code address
+built any other way (an arithmetic offset from a function address, say), a branch into a group from another module,
+and one from code the unwind ranges do not cover. The invariant claimed is therefore: no direct branch and no jump
+table entry or address-taken label known from the module's own unwind ranges lands inside a moved group. It is not a
+proof that every accepted rewrite is safe. (The first version of this check refused any function that contains a
+computed jump; that was too strict and is gone, since it stopped `fish`, `cmake` and `libgomp` from translating.)
 
 **Plugins.**
 
