@@ -2,7 +2,7 @@
 File: tools/appsweep/cases_third.py
 Purpose: The third set of sweep cases: binutils, more compressors, XML and HTML tools, image and PDF tools, audio generation and date tools
 Author: Akilesh
-Date: 2026-11-24
+Date: 2026-12-01
 """
 
 from pathlib import Path
@@ -37,8 +37,8 @@ def binutils() -> list[dict]:
         case("size", "sections", ["t.o"], files_b64=files),
         case("strings", "text", ["-a", "t.o"], files_b64=files),
         case("strip", "debug", ["-o", "stripped.o", "t.o"], files_b64=files),
-        case("ar", "archive-list", ["rcs", "lib.a", "t.o"], files_b64=files, ignore_files=["lib.a"]),
-        case("as", "assemble", ["-o", "a.o", "a.s"], files={"a.s": ASSEMBLY}, ignore_files=["a.o"]),
+        case("ar", "archive-list", ["rcs", "lib.a", "t.o"], files_b64=files),
+        case("as", "assemble", ["-o", "a.o", "a.s"], files={"a.s": ASSEMBLY}),
         case("ld", "version", ["--version"]),
         case("objcopy", "copy", ["t.o", "copy.o"], files_b64=files),
     ]
@@ -64,8 +64,7 @@ def documents_and_data() -> list[dict]:
         case("xmlstarlet", "select", ["sel", "-t", "-v", "//item[@id='1']", "doc.xml"], files={"doc.xml": XML}),
         case("tidy", "clean", ["-q", "-e", "page.html"], files={"page.html": HTML}),
         case("datamash", "sum", ["-t", ",", "sum", "1"], CSV),
-        case("potrace", "trace", ["-s", "--flat", "-o", "out.svg", "shape.pbm"], files={"shape.pbm": "P1\n4 4\n1 1 1 1\n1 0 0 1\n1 0 0 1\n1 1 1 1\n"},
-             ignore_files=["out.svg"]),
+        case("potrace", "trace", ["-s", "--flat", "-o", "out.svg", "shape.pbm"], files={"shape.pbm": "P1\n4 4\n1 1 1 1\n1 0 0 1\n1 0 0 1\n1 1 1 1\n"}),
         case("pdfinfo", "info", ["doc.pdf"], files={"doc.pdf": PDF}),
         case("pdftotext", "extract", ["doc.pdf", "-"], files={"doc.pdf": PDF}),
         case("qpdf", "check", ["--check", "doc.pdf"], files={"doc.pdf": PDF}),
@@ -77,7 +76,7 @@ def documents_and_data() -> list[dict]:
 def images_and_audio() -> list[dict]:
     return [
         case("optipng", "optimize", ["-quiet", "-out", "small.png", "in.png"], files_b64={"in.png": PNG_1X1}),
-        case("pngcrush", "reduce", ["-s", "in.png", "out.png"], files_b64={"in.png": PNG_1X1}, ignore_files=["out.png"]),
+        case("pngcrush", "reduce", ["-s", "in.png", "out.png"], files_b64={"in.png": PNG_1X1}),
         case("gifsicle", "info", ["--info", "in.gif"], files_b64={"in.gif": GIF_1X1}),
         case("exiv2", "summary", ["in.png"], files_b64={"in.png": PNG_1X1}),
         case("cwebp", "encode", ["-quiet", "in.png", "-o", "out.webp"], files_b64={"in.png": PNG_1X1}),
