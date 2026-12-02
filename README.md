@@ -180,15 +180,20 @@ What runs today:
   double math, wide-string conversions, the `fts` directory walk and barriers, POSIX timers, complex math, run-time module loading (Ruby loads its C extensions) and `fork`, which is a
   copy-on-write process clone (0.7.18 to 0.7.27). `fish` and Graphviz `dot` translate.
 
-**Compatibility survey.** Of the 488 dynamically linked programs in Ubuntu's `/usr/bin`, 439 (90%) translate and
-372 (76%) match Linux's `--version` output. This survey and the sweep below were used to find and fix defects, so they show how far
-development got; they are not an unbiased estimate for programs we have never seen, and "match" here means one `--version` run
-produces the same output and exit code, not that the program is fully supported.
+**Compatibility survey (development corpus).** Of the 488 dynamically linked programs in Ubuntu's `/usr/bin`, 439 (90%) translate and
+372 (76%) match Linux's `--version` output (33 more differ only in how the program name is shown, 28 differ in behaviour). We used this survey
+and the sweep below to find and fix defects, so they show how far development got; they are not an estimate for programs we have never seen.
+A "match" is one `--version` run with the same output and exit code, not proof that the program is fully supported.
+
+**Independent holdout.** To measure that gap, 244 programs from other packages were chosen by a rule committed before any candidate was listed
+and run with the same harness. 198 (81%) translate, 130 (53%) match Linux byte for byte and 161 (66%) match after normalizing the program's own
+path in its output. Ahead-of-time translation of one program takes a median of 46 ms. The method, the rule and the raw results are described in the
+paper (not yet published).
 
 **Application sweep.** `tools/appsweep` runs real programs on Linux (in WSL) and translated on Windows and compares
 standard output, standard error, exit code and every file written. The latest sweep (interpreters, shells, cmake,
 gnuplot, archive and terminal tools) gives 163 of 169 selected invocations over 133 programs matching Linux (a workload-level result, not a general
-compatibility rate). Four invocations differ (`rsync` stops on a socket write after forking, `cmake` cannot find its root
+compatibility rate). Four invocations differ (`rsync` copies correctly but exits 16 because cross-process signals are not delivered, `cmake` cannot find its root
 directory because the sweep layout lacks a `bin` path, ImageMagick `convert` with an `xc:` pseudo-image) and the two `ffmpeg`
 invocations do not translate, because it needs 128-bit float math. About 160 X11 client
 functions are stubbed as "not available" so `convert`, `gnuplot` and `ffmpeg`-class programs can start. Known gaps:
