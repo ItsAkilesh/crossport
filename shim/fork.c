@@ -15,11 +15,7 @@
 #include <string.h>
 
 #include "fork.h"
-
-
-#include <string.h>
-
-#include "fork.h"
+#include "time_internal.h"
 
 #define STATUS_PROCESS_CLONED_CODE 0x129
 #define CLONE_INHERIT_HANDLES 0x2
@@ -155,6 +151,7 @@ LIBC_FN int sysv_fork(void)
     }
     SetHandleInformation(requests_read, HANDLE_FLAG_INHERIT, 0);
     SetHandleInformation(replies_write, HANDLE_FLAG_INHERIT, 0);
+    shim_zone_prime();
     AcquireSRWLockExclusive(&g_fork_lock);
     int result = clone_process(requests_write, replies_read, requests_read, replies_write);
     if (result != 0) {

@@ -2,12 +2,14 @@
  * File: shim/sock.c
  * Purpose: Sockets on Winsock: create, bind, listen, accept, connect, shutdown, and names
  * Author: Akilesh
- * Date: 2026-11-06
+ * Date: 2026-12-01
  */
 
 #include <string.h>
 
 #include "sock.h"
+
+#include "fork.h"
 
 #define EVENTS_OF_INTEREST (FD_READ | FD_WRITE | FD_ACCEPT | FD_CONNECT | FD_CLOSE)
 #define WAIT_SLICE_MS 50
@@ -57,6 +59,23 @@ int shim_socket_should_retry(int fd, SocketState *state, int is_call_nonblocking
     return 1;
 }
 
+int shim_socket_adopt_raw(HANDLE handle, int family, int type, int flags)
+{
+    SocketState *state = (SocketState *)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(SocketState));
+    HANDLE event = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (state == NULL || event == NULL) {
+        HeapFree(GetProcessHeap(), 0, state);
+        CloseHandle(handle);
+        return shim_fail(LINUX_ENOMEM);
+    }
+    *state = (SocketState){.socket = (UINT_PTR)handle, .event = event, .family = family, .type = type, .is_raw = 1};
+    int fd = shim_fd_adopt_kind(FD_KIND_SOCKET, handle, state, LINUX_O_RDWR | (flags & LINUX_O_NONBLOCK));
+    if (fd < 0) {
+        shim_socket_close(state);
+    }
+    return fd;
+}
+
 int shim_socket_adopt(SOCKET socket, int family, int type, int flags)
 {
     SocketState *state = (SocketState *)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(SocketState));
@@ -75,10 +94,62 @@ int shim_socket_adopt(SOCKET socket, int family, int type, int flags)
     return fd;
 }
 
+/* Closes a socket handle. Winsock refuses a handle it does not know (one inherited by or copied in a forked child, where its
+ * tables are stale), and the endpoint must still close so the peer sees end-of-file: then the plain handle is closed. */
+static int close_handle_of(SOCKET socket, int is_raw)
+{
+    if (!is_raw && closesocket(socket) == 0) {
+        return 0;
+    }
+    return (is_raw || WSAGetLastError() == WSAENOTSOCK) && CloseHandle((HANDLE)socket) ? 0 : -1;
+}
+
+/* Makes a second Winsock socket for the same endpoint (WSADuplicateSocket, since a plain DuplicateHandle copy is not accepted by
+ * Winsock calls). Returns INVALID_SOCKET with the Winsock error set on failure. */
+static SOCKET duplicate_winsock_socket(SOCKET original)
+{
+    WSAPROTOCOL_INFOW details;
+    if (WSADuplicateSocketW(original, GetCurrentProcessId(), &details) != 0) {
+        return INVALID_SOCKET;
+    }
+    return WSASocketW(FROM_PROTOCOL_INFO, FROM_PROTOCOL_INFO, FROM_PROTOCOL_INFO, &details, 0, WSA_FLAG_OVERLAPPED);
+}
+
+/* A duplicate (dup, dup2, F_DUPFD) shares the endpoint, so it shares the readiness registration: its event is a copy of the
+ * original's handle and no second WSAEventSelect is made, which would take the notifications away from the original. A bound
+ * abstract name stays with the original. The new socket is in the returned state. */
+SocketState *shim_socket_duplicate_state(int from)
+{
+    SocketState *old = shim_socket_state(from);
+    SocketState *state = old == NULL ? NULL : (SocketState *)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(SocketState));
+    HANDLE event = NULL;
+    if (old == NULL) {
+        return NULL;
+    }
+    if (state == NULL) {
+        shim_set_errno(LINUX_ENOMEM);
+        return NULL;
+    }
+    int is_raw = shim_fork_is_child();
+    SOCKET copy = INVALID_SOCKET;
+    int is_copied = is_raw ? DuplicateHandle(GetCurrentProcess(), (HANDLE)old->socket, GetCurrentProcess(), (HANDLE *)&copy, 0, FALSE, DUPLICATE_SAME_ACCESS)
+                           : (copy = duplicate_winsock_socket(old->socket)) != INVALID_SOCKET;
+    if (!is_copied || !DuplicateHandle(GetCurrentProcess(), old->event, GetCurrentProcess(), &event, 0, FALSE, DUPLICATE_SAME_ACCESS)) {
+        shim_fail_from_win();
+        if (is_copied) {
+            close_handle_of(copy, is_raw);
+        }
+        HeapFree(GetProcessHeap(), 0, state);
+        return NULL;
+    }
+    *state = (SocketState){.socket = copy, .event = event, .family = old->family, .type = old->type, .is_raw = is_raw};
+    return state;
+}
+
 int shim_socket_close(SocketState *state)
 {
-    int result = closesocket(state->socket) == 0 ? 0 : shim_fail_from_win();
-    WSACloseEvent(state->event);
+    int result = close_handle_of(state->socket, state->is_raw) == 0 ? 0 : shim_fail_from_win();
+    CloseHandle(state->event);
     shim_unix_forget_abstract(state);
     HeapFree(GetProcessHeap(), 0, state);
     return result;

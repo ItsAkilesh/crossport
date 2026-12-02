@@ -2,7 +2,7 @@
  * File: shim/locale.c
  * Purpose: The C/POSIX and C.UTF-8 locales: setlocale and localeconv with glibc's struct layout
  * Author: Akilesh
- * Date: 2026-11-17
+ * Date: 2026-12-01
  */
 
 #include "libc_abi.h"
@@ -53,7 +53,7 @@ static char *g_current_locale = g_c_locale;
 
 static int is_c_utf8(const char *name)
 {
-    return lstrcmpiA(name, "C.UTF-8") == 0 || lstrcmpiA(name, "C.utf8") == 0;
+    return shim_equals_ignore_case(name, "C.UTF-8") || shim_equals_ignore_case(name, "C.utf8");
 }
 
 LIBC_FN char *sysv_getenv(const char *name);
@@ -80,7 +80,7 @@ LIBC_FN char *sysv_setlocale(int category, const char *locale)
         g_current_locale = g_utf8_locale;
         return g_current_locale;
     }
-    if (*locale == '\0' || lstrcmpA(locale, "C") == 0 || lstrcmpA(locale, "POSIX") == 0) {
+    if (*locale == '\0' || strcmp(locale, "C") == 0 || strcmp(locale, "POSIX") == 0) {
         g_current_locale = g_c_locale;
         return g_current_locale;
     }

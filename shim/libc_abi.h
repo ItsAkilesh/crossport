@@ -2,7 +2,7 @@
  * File: shim/libc_abi.h
  * Purpose: Conventions every public C library function of the shim follows, plus Linux errno values and shared helpers
  * Author: Akilesh
- * Date: 2026-10-29
+ * Date: 2026-12-01
  *
  * Translated code calls the C library with the System V convention. The compiler, however, generates its own
  * calls (memcpy for struct copies, for example) with the Windows convention, and the Windows C runtime exports
@@ -19,6 +19,22 @@
 #include <stdint.h>
 
 #include "internal.h"
+
+/* True when the two strings are equal ignoring ASCII case. lstrcmpiA is not used for this: it reads locale tables that a process
+ * made by fork (RtlCloneUserProcess) does not have, and faults there (the shim's exit path compares a ".exe" suffix). */
+static inline int shim_equals_ignore_case(const char *first, const char *second)
+{
+    for (;; first++, second++) {
+        char a = (*first >= 'A' && *first <= 'Z') ? (char)(*first + ('a' - 'A')) : *first;
+        char b = (*second >= 'A' && *second <= 'Z') ? (char)(*second + ('a' - 'A')) : *second;
+        if (a != b) {
+            return 0;
+        }
+        if (a == '\0') {
+            return 1;
+        }
+    }
+}
 
 /* C `long` is 64 bits for translated code (LP64) but 32 bits for this compiler (LLP64). */
 typedef int64_t c_long;

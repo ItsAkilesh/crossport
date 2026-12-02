@@ -147,10 +147,24 @@ everywhere (1000) and the peer's pid when `SIO_AF_UNIX_GETPEERPID` exists. `unix
   builds pipes from uniquely named pipe instances, and the service thread is created without `DLL_THREAD_ATTACH`
   notifications, which crash in user32 and imm32. `vfork` is `fork`. `fork` tests all of this (wait status,
   copied memory, pipes, fork then exec with redirection, several children, a child that forks and execs).
+  Sockets in a clone (found by running `rsync`, which forks a receiver that talks to its parent over a socket pair):
+  Winsock's tables are stale there, so a call on an inherited socket fails with `WSAENOTSOCK` and new sockets cannot be
+  created. A clone therefore does socket I/O through `ReadFile` and `WriteFile` on the same handle, each with an
+  `OVERLAPPED` of its own (the endpoint is opened for overlapped I/O); readiness is a one-byte read kept for the next
+  read, because `WSAPoll` and the event notifications do not work; `dup` and `dup2` of a socket make a new descriptor with
+  its own state (a plain `DuplicateHandle` copy is not a socket to Winsock, so outside a clone `WSADuplicateSocket`
+  is used); and a clone's `socketpair` is a duplex named pipe. Other Windows calls that fault in a clone, and what the
+  shim does instead: `GetTimeZoneInformation` and its conversions (the parent records the zone in force at fork time and
+  the child reports it for every instant), the locale-aware string compare `lstrcmpA` and `lstrcmpiA` (replaced by
+  `strcmp` and an ASCII comparison), and relative paths in `CreateFileW`, which open against a current-directory handle
+  the clone does not have (a clone makes them absolute from the intact current-directory string).
   Known limits: only the forking thread exists in the child (locks held by other threads at that moment stay
-  held, and a `pthread_t` of another thread cannot be joined); `pthread_atfork` handlers do not run; Winsock
-  sockets are inherited but untested across fork; a child whose parent has exited cannot start programs; the clone's
-  console access is untested (the corpus runs with redirected streams).
+  held, and a `pthread_t` of another thread cannot be joined); `pthread_atfork` handlers do not run; a child whose
+  parent has exited cannot start programs; the clone's console access is untested (the corpus runs with redirected
+  streams); `shutdown` and socket options on a clone's socket descriptors are unsupported; and a signal sent to another
+  process terminates it, so a program that signals its sibling to finish cleanly (`rsync`'s generator sends `SIGUSR2` to
+  its receiver) copies its data correctly and then reports that the sibling died by a signal. A mailbox of anonymous
+  objects inherited at fork would deliver signals between parent and child; named objects do not work in a clone.
 - **File mappings.** `mmap` supports files (shared and private views, offsets that are not a multiple of
   Windows' 64 KiB granularity, `msync`, `mprotect`) and anonymous memory (`mremap`, `MADV_DONTNEED`).
   Unmapping part of a file view is accepted but does nothing. `mmap_files` tests it.

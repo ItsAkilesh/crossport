@@ -2,7 +2,7 @@
  * File: shim/exit.c
  * Purpose: Process termination: exit, atexit handlers, abort and assertion failure, in glibc's order
  * Author: Akilesh
- * Date: 2026-10-29
+ * Date: 2026-12-01
  */
 
 #include "libc_abi.h"
@@ -102,7 +102,7 @@ static const char *program_name(char *buffer, size_t size)
         }
     }
     DWORD name_length = (DWORD)lstrlenA(name);
-    if (name_length > 4 && lstrcmpiA(name + name_length - 4, ".exe") == 0) {
+    if (name_length > 4 && shim_equals_ignore_case(name + name_length - 4, ".exe")) {
         name[name_length - 4] = '\0';
     }
     return name;

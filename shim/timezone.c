@@ -2,7 +2,7 @@
  * File: shim/timezone.c
  * Purpose: The local time zone: the offset from UTC, daylight saving and the zone's abbreviation at a given moment, from TZ or from Windows
  * Author: Akilesh
- * Date: 2026-11-24
+ * Date: 2026-12-01
  *
  * Until now localtime and mktime treated every time as UTC. The zone is chosen the way glibc chooses it, as far as Windows allows:
  *   - TZ set to UTC, GMT or empty: UTC.
@@ -17,6 +17,8 @@
 
 #include "libc_abi.h"
 #include "time_internal.h"
+
+#include "fork.h"
 
 #define SECONDS_PER_MINUTE 60
 #define SECONDS_PER_HOUR 3600
@@ -35,6 +37,9 @@ typedef struct {
     int is_dst;
     char abbreviation[ABBREVIATION_BYTES];
 } ZoneInfo;
+
+/* The Windows zone at the moment of the last fork, which a forked child reports for every instant (UTC until the first fork). */
+static ZoneInfo g_fork_zone = {0, 0, "UTC"};
 
 static char g_name_cache[NAME_CACHE_SIZE][ABBREVIATION_BYTES];
 static unsigned g_name_next;
@@ -66,8 +71,8 @@ static void numeric_abbreviation(int64_t offset, char *out)
 
 static int is_utc_name(const char *name)
 {
-    return *name == 0 || lstrcmpA(name, "UTC") == 0 || lstrcmpA(name, "UTC0") == 0 || lstrcmpA(name, "GMT") == 0 || lstrcmpA(name, "GMT0") == 0 ||
-           lstrcmpA(name, "Etc/UTC") == 0 || lstrcmpA(name, ":UTC") == 0;
+    return *name == 0 || strcmp(name, "UTC") == 0 || strcmp(name, "UTC0") == 0 || strcmp(name, "GMT") == 0 || strcmp(name, "GMT0") == 0 ||
+           strcmp(name, "Etc/UTC") == 0 || strcmp(name, ":UTC") == 0;
 }
 
 /* TZ as a fixed POSIX zone ("EST5", "CET-1", "IST-5:30"). Returns 1 and fills `info` when it is one. */
@@ -194,9 +199,27 @@ static void zone_at(int64_t utc, ZoneInfo *info)
         }
         return;
     }
+    if (shim_fork_is_child()) {
+        *info = g_fork_zone; /* Windows' zone conversion calls fault in a forked child: it keeps the zone in force when it was forked */
+        return;
+    }
     if (!windows_zone(utc, info)) {
         info->offset_seconds = 0;
         lstrcpyA(info->abbreviation, "UTC");
+    }
+}
+
+void shim_zone_prime(void)
+{
+    FILETIME now;
+    if (shim_fork_is_child()) {
+        return; /* a child forking again keeps the zone it inherited */
+    }
+    GetSystemTimeAsFileTime(&now);
+    uint64_t ticks = ((uint64_t)now.dwHighDateTime << 32 | now.dwLowDateTime) - FILETIME_UNIX_EPOCH_TICKS;
+    ZoneInfo info = {0};
+    if (windows_zone((int64_t)(ticks / FILETIME_TICKS_PER_SECOND), &info)) {
+        g_fork_zone = info;
     }
 }
 

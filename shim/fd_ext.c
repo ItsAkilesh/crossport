@@ -74,19 +74,30 @@ static int duplicate_into(int from, int target, int minimum)
     if (kind == FD_KIND_EVENT) {
         return shim_fail(LINUX_EINVAL); /* the counter would have to be shared; not supported yet */
     }
-    HANDLE copy;
-    if (!DuplicateHandle(GetCurrentProcess(), handle, GetCurrentProcess(), &copy, 0, FALSE, DUPLICATE_SAME_ACCESS)) {
+    HANDLE copy = NULL;
+    SocketState *socket_state = NULL;
+    if (kind == FD_KIND_SOCKET) {
+        socket_state = shim_socket_duplicate_state(from);
+        if (socket_state == NULL) {
+            return -1;
+        }
+        copy = (HANDLE)socket_state->socket;
+    } else if (!DuplicateHandle(GetCurrentProcess(), handle, GetCurrentProcess(), &copy, 0, FALSE, DUPLICATE_SAME_ACCESS)) {
         return shim_fail_from_win();
     }
     if (target >= 0) {
-        return shim_fd_adopt_at(target, kind, copy, NULL, flags);
+        return shim_fd_adopt_at(target, kind, copy, socket_state, flags);
     }
     for (int candidate = minimum; candidate < SHIM_MAX_FDS; candidate++) {
-        if (shim_fd_handle(candidate) == INVALID_HANDLE_VALUE && shim_fd_adopt_at(candidate, kind, copy, NULL, flags) >= 0) {
+        if (shim_fd_handle(candidate) == INVALID_HANDLE_VALUE && shim_fd_adopt_at(candidate, kind, copy, socket_state, flags) >= 0) {
             return candidate;
         }
     }
-    CloseHandle(copy);
+    if (socket_state != NULL) {
+        shim_socket_close(socket_state);
+    } else {
+        CloseHandle(copy);
+    }
     return shim_fail(LINUX_EMFILE);
 }
 

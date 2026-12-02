@@ -2,7 +2,7 @@
  * File: shim/time_internal.h
  * Purpose: glibc's struct tm and the calendar helpers shared by time.c and strftime.c
  * Author: Akilesh
- * Date: 2026-10-28
+ * Date: 2026-12-01
  */
 
 #ifndef CROSSPORT_TIME_INTERNAL_H
@@ -38,5 +38,7 @@ LIBC_FN int64_t sysv_timegm(Tm *tm);
 void shim_zone_fill(int64_t utc, int *is_dst, int64_t *offset, const char **abbreviation);
 int64_t shim_utc_from_local(int64_t local_as_utc);
 void shim_zone_variables(int64_t *seconds_west, int *has_daylight, const char **standard, const char **daylight);
+/* Records the zone in force now for a forked child, which cannot use Windows' zone calls; fork calls it just before cloning. */
+void shim_zone_prime(void);
 
 #endif

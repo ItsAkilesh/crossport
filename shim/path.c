@@ -2,10 +2,11 @@
  * File: shim/path.c
  * Purpose: Map Linux paths onto Windows paths: /tmp, /run, /dev/null, /proc/self/exe, drive paths, separators and the AppDir as the system root
  * Author: Akilesh
- * Date: 2026-11-06
+ * Date: 2026-12-01
  */
 
 #include "fd.h"
+#include "fork.h"
 #include "libc_abi.h"
 
 #define SEPARATOR_LINUX '/'
@@ -113,6 +114,20 @@ static int is_drive_prefix(const wchar_t *text)
     return ((text[0] >= L'A' && text[0] <= L'Z') || (text[0] >= L'a' && text[0] <= L'z')) && text[1] == L':';
 }
 
+/* In a forked child the process's current-directory handle is not usable, and CreateFileW opens a relative path against that handle
+ * (ERROR_INVALID_HANDLE). The current-directory string is intact, so there a relative path is made absolute from it. */
+static void make_absolute_in_clone(wchar_t *path, size_t count)
+{
+    wchar_t full[SHIM_PATH_MAX];
+    if (!shim_fork_is_child() || path[0] == SEPARATOR_WINDOWS || is_drive_prefix(path)) {
+        return;
+    }
+    DWORD length = GetFullPathNameW(path, SHIM_PATH_MAX, full, NULL);
+    if (length > 0 && length < count) {
+        CopyMemory(path, full, ((size_t)length + 1) * sizeof(wchar_t));
+    }
+}
+
 int shim_path_to_wide(const char *linux_path, wchar_t *out, size_t out_count)
 {
     if (linux_path == NULL || *linux_path == '\0') {
@@ -136,6 +151,7 @@ int shim_path_to_wide(const char *linux_path, wchar_t *out, size_t out_count)
     if (out[0] == SEPARATOR_WINDOWS && is_drive_prefix(out + 1)) {
         MoveMemory(out, out + 1, ((size_t)lstrlenW(out + 1) + 1) * sizeof(wchar_t));
     }
+    make_absolute_in_clone(out, out_count);
     return 0;
 }
 

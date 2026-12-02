@@ -2,7 +2,7 @@
  * File: shim/args.c
  * Purpose: Builds the initial stack block a Linux process starts with: argc, argv, envp and the auxiliary vector
  * Author: Akilesh
- * Date: 2026-11-24
+ * Date: 2026-12-01
  *
  * The command line is split the way Windows programs expect (CommandLineToArgvW) and converted to UTF-8.
  * argv[0] is rewritten to a Linux-style path (forward slashes, no ".exe").
@@ -40,7 +40,7 @@ static void normalize_program_path(char *path)
     for (size_t i = 0; i < length; i++) {
         path[i] = path[i] == '\\' ? '/' : path[i];
     }
-    if (length > EXE_SUFFIX_LENGTH && lstrcmpiA(path + length - EXE_SUFFIX_LENGTH, ".exe") == 0) {
+    if (length > EXE_SUFFIX_LENGTH && shim_equals_ignore_case(path + length - EXE_SUFFIX_LENGTH, ".exe")) {
         path[length - EXE_SUFFIX_LENGTH] = '\0';
     }
 }

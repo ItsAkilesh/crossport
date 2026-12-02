@@ -2,7 +2,7 @@
  * File: shim/poll.c
  * Purpose: poll, ppoll, select and pselect6 over files, pipes, consoles and eventfds
  * Author: Akilesh
- * Date: 2026-10-29
+ * Date: 2026-12-01
  *
  * Readiness is computed per descriptor kind. Descriptors with a Win32 event (eventfds) are waited on with
  * WaitForMultipleObjects; pipes and consoles have no such event, so while any of them is being polled the
@@ -80,7 +80,12 @@ static short socket_ready(int fd, short wanted)
     SHORT asked = (SHORT)(((wanted & LINUX_POLLIN) ? POLLRDNORM : 0) | ((wanted & LINUX_POLLOUT) ? POLLWRNORM : 0));
     WSAPOLLFD entry = {.fd = state->socket, .events = asked};
     short ready = 0;
-    if (WSAPoll(&entry, 1, 0) > 0) {
+    int polled = state->is_raw ? SOCKET_ERROR : WSAPoll(&entry, 1, 0);
+    if (polled < 0 && (state->is_raw || WSAGetLastError() == WSAENOTSOCK)) {
+        /* A forked child: Winsock cannot be asked. A stream endpoint accepts writes, and is readable if a byte can be read now. */
+        ready |= (wanted & LINUX_POLLOUT) ? LINUX_POLLOUT : 0;
+        ready |= ((wanted & LINUX_POLLIN) && shim_socket_probe_readable(state)) ? LINUX_POLLIN : 0;
+    } else if (polled > 0) {
         ready |= (entry.revents & POLLRDNORM) ? LINUX_POLLIN : 0;
         ready |= (entry.revents & POLLWRNORM) ? LINUX_POLLOUT : 0;
         ready |= (entry.revents & POLLHUP) ? (LINUX_POLLHUP | LINUX_POLLIN) : 0;

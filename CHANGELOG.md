@@ -7,6 +7,11 @@ bumped in the same commit as the change. Releases are tagged by the maintainer, 
 
 ## Unreleased
 
+- Sockets work in a forked child: socket I/O, readiness, `dup`/`dup2` of a socket, `socketpair` and closing all work without Winsock there, and `dup`/`dup2` of a socket works outside fork too (it used to leave the new descriptor without socket state, so every later read or write failed with a stale `errno`). `rsync -a dir/ copy/` now copies the files correctly.
+- Other calls fixed for a forked child: relative paths, `localtime` (the zone in force at fork time), `setlocale` and the exit path (no locale-aware string compares).
+- A new corpus test in `tests/corpus/fork` per case above (socket pair, `dup2`, file calls, a pair made in a child, `localtime_r`, `exit()` with handlers).
+- Known: `rsync` still ends with exit code 16 because it signals its sibling with `SIGUSR2` and a signal sent to another process terminates it.
+
 - The thread-local rewrite refuses groups where a jump could land inside one: branch targets are collected across all code ranges (a split cold block can jump back into another range), and no multi-instruction group is built in a range that jumps through a register or computed address. A short access in such a range now fails translation (one survey program, `snap`, changes from translated to unsupported; the 372 version matches are unchanged).
 
 ## 0.7.27

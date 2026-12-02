@@ -49,6 +49,10 @@ int shim_sockaddr_to_linux(const SOCKADDR *windows_address, int length, void *ou
 /* Wraps a connected or listening Winsock socket in a descriptor and returns it; closes the socket on failure. */
 int shim_socket_adopt(SOCKET socket, int family, int type, int flags);
 
+/* The same for a plain handle that Winsock does not know (an end of a pipe pair made in a forked child, where Winsock cannot create
+ * sockets): I/O, readiness and close go through the file API. Closes the handle on failure. */
+int shim_socket_adopt_raw(HANDLE handle, int family, int type, int flags);
+
 /*
  * Unix-domain sockets (sock_unix.c). Addresses name files: /tmp and /run map under the Windows temp directory and
  * an abstract name (a leading NUL) becomes a file under a private directory. The conversion functions return the

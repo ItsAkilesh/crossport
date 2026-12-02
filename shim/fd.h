@@ -89,12 +89,20 @@ typedef struct {
     int family; /* the Linux address family the program asked for */
     int type;
     char *abstract_path; /* the file standing in for a bound abstract Unix-domain name, or NULL */
+    int is_raw; /* a handle Winsock does not know (copied in a forked child): read, write and close go through the file API */
+    int has_stash; /* a byte a readiness probe read ahead (see shim_socket_probe_readable), returned by the next read */
+    unsigned char stash;
 } SocketState;
+
+/* Whether a read on a socket would return at once, when Winsock cannot be asked (a forked child); see sock_io.c. */
+int shim_socket_probe_readable(SocketState *state);
 
 /* Socket reads and writes behind read(2) and write(2); see sock.c. */
 int64_t shim_socket_read(int fd, void *buffer, size_t count);
 int64_t shim_socket_write(int fd, const void *buffer, size_t count);
 int shim_socket_close(SocketState *state);
+/* A new socket for the same endpoint as socket descriptor `from`, with its state; NULL on failure (errno set). */
+SocketState *shim_socket_duplicate_state(int from);
 
 /* eventfd counter operations (fd_event.c). Both block unless the descriptor is non-blocking. */
 int64_t shim_event_read(int fd, void *buffer, size_t count);
