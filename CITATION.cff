@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use Crossport in research, please cite it with the metadata below. A paper describing the architecture and evaluation has not been published yet; this file will gain a preferred-citation entry when it has an identifier."
+type: software
+title: "Crossport: ahead-of-time Linux binary compatibility on Windows"
+abstract: "Crossport converts dynamically linked x86-64 Linux executables and shared libraries into native Windows PE images before they run, keeps the original machine code, and provides the Linux library ABI from one user-space DLL."
+authors:
+  - family-names: "Srinivasa Kumar"
+    given-names: "Akilesh"
+    affiliation: "Carnegie Mellon University"
+  - family-names: "Alam"
+    given-names: "Manasvi"
+    affiliation: "Carnegie Mellon University"
+repository-code: "https://github.com/ItsAkilesh/crossport"
+url: "https://itsakilesh.github.io/crossport/"
+license: MIT
+keywords:
+  - binary compatibility
+  - ELF
+  - Portable Executable
+  - Windows
+  - compatibility layer

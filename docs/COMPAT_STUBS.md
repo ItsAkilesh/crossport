@@ -8,10 +8,13 @@ are the places where a compatibility result can be misleadingly good. They are g
 
 | Kind | Count | Where |
 |---|---|---|
-| Functions whose whole body is `return 0` (explicit) | 42 | various, listed below |
-| `STUB_ZERO`: ignore arguments, return 0 | 222 | `xlib_absent.c` 165 (Xlib and extension calls, "not available"), `stubs.c` 57 |
-| `STUB_FAIL`: fail with `ENOSYS` | 116 | `stubs.c` (inotify, mount, semaphores, `clone`, `setgid`, ...) |
-| `STUB_NULL`: return `NULL` | 12 | `stubs.c` (`getmntent`, `fmemopen`, `open_memstream`, ...) |
+| Functions whose whole body is `return 0` (explicit) | 41 | various, listed below |
+| `STUB_ZERO`: ignore arguments, return 0 | 219 | `xlib_absent.c` 164 (Xlib and extension calls, "not available"), `stubs.c` 55 |
+| `STUB_FAIL`: fail with `ENOSYS` | 115 | `stubs.c` (inotify, mount, semaphores, `clone`, `setgid`, ...) |
+| `STUB_NULL`: return `NULL` | 11 | `stubs.c` (`getmntent`, `fmemopen`, `open_memstream`, ...) |
+
+Counted with a script over `shim/*.c` at the final commit (macro uses, not the macro definitions). So 260 functions (41 plus 219) succeed or return an
+empty result without their effect.
 
 `STUB_FAIL` and `STUB_NULL` fail visibly (`ENOSYS`, `NULL`) and are the safe kind. The rest need a judgement.
 
