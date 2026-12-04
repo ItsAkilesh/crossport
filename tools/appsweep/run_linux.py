@@ -2,7 +2,7 @@
 File: tools/appsweep/run_linux.py
 Purpose: The Linux half of the application sweep: stage each program with its shared libraries, run every case and record what Linux does
 Author: Akilesh
-Date: 2026-12-01
+Date: 2026-12-04
 
 Usage (inside the Ubuntu distribution): python3 run_linux.py CASES_JSON OUT_DIR
 Writes OUT_DIR/stage/bin, OUT_DIR/stage/libs and OUT_DIR/linux_results.json.
@@ -24,10 +24,10 @@ TIMEOUT_SECONDS = 30
 FIXED_MTIME = 1700000000
 DATA_DIRECTORIES = ["share/gnuplot", "lib/gnuplot", "share/tcltk", "share/fish", "share/cmake-3.28", "lib/ruby", "lib/x86_64-linux-gnu/ruby",
                     "share/rubygems-integration", "share/terminfo", "share/xml", "share/sgml", "share/ghostscript", "share/poppler", "share/units", "share/figlet", "share/misc", "share/file", "share/perl", "share/perl5", "share/git-core", "lib/x86_64-linux-gnu/perl",
-                    "lib/x86_64-linux-gnu/perl-base", "lib/x86_64-linux-gnu/graphviz", "share/graphviz", "share/ImageMagick-6", "lib/git-core", "share/zoneinfo"]
+                    "lib/x86_64-linux-gnu/perl-base", "lib/x86_64-linux-gnu/graphviz", "share/graphviz", "share/ImageMagick-6", "lib/x86_64-linux-gnu/ImageMagick-6.9.12/modules-Q16/coders", "lib/x86_64-linux-gnu/ImageMagick-6.9.12/config-Q16", "lib/git-core", "share/zoneinfo"]
 # under /usr: data the staged programs read at run time
 PREFIX_DIRECTORIES = ["share/cmake-3.28"]  # under /usr: found relative to the program (cmake derives its root from its own path)
-ROOT_DIRECTORIES = ["lib/terminfo", "etc/terminfo", "etc/fish", "etc/gnuplot", "etc/fonts"]  # under /: the overlay also covers /lib and /etc
+ROOT_DIRECTORIES = ["etc/ImageMagick-6", "lib/terminfo", "etc/terminfo", "etc/fish", "etc/gnuplot", "etc/fonts"]  # under /: the overlay also covers /lib and /etc
 DATA_FILES = [("/usr/lib/file/magic.mgc", "usr/share/misc/magic.mgc"), ("/usr/lib/file/magic.mgc", "usr/lib/file/magic.mgc")]
 ENVIRONMENT = {"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8", "TERM": "dumb", "TZ": "UTC"}
 

@@ -2,7 +2,7 @@
 File: tools/appsweep/run_windows.py
 Purpose: The Windows half of the application sweep: translate each staged program, run every case on Windows and compare with what Linux did
 Author: Akilesh
-Date: 2026-12-01
+Date: 2026-12-04
 
 Usage: python run_windows.py CASES_JSON OUT_DIR REPORT_JSON   (after run_linux.py has filled OUT_DIR)
 Needs translator/target/release/crossport.exe and build/shim/crossport_libc.dll in the repository.
@@ -51,21 +51,34 @@ def gather_modules(binary: str, out_dir: Path) -> list[str]:
     return ["--plugin-dir", str(target)]
 
 
+# Programs that derive their data directory from the directory they were started from, which must be named bin: <prefix>/bin/<program> and
+# <prefix>/share/... (cmake). Their bundle is built as <bundle>/bin and the prefix data run_linux.py staged is copied to <bundle>/share.
+PREFIX_LAYOUT_PROGRAMS = {"cmake": ["share/cmake-3.28"]}
+
+
+def place_in_prefix(name: str, bundle: Path, out_dir: Path) -> Path:
+    """Returns the directory the program's bundle is written to, after copying its prefix data beside it."""
+    for relative in PREFIX_LAYOUT_PROGRAMS.get(name, []):
+        shutil.copytree(out_dir / "bundles" / relative, bundle / relative)
+    return bundle / "bin" if name in PREFIX_LAYOUT_PROGRAMS else bundle
+
+
 def translate(binary: str, out_dir: Path) -> tuple[Path | None, str]:
     """Translates one staged program. Returns the executable, or None and the translator's last message."""
     stop_bus()
     name = Path(binary).name
     bundle = out_dir / "bundles" / name
     shutil.rmtree(bundle, ignore_errors=True)
+    destination = place_in_prefix(name, bundle, out_dir)
     command = [str(TRANSLATOR), "translate", str(out_dir / "stage" / "bin" / name), "--lib-dir", str(out_dir / "stage" / "libs"),
-               "--shim", str(SHIM), "--out", str(bundle)] + gather_modules(binary, out_dir)
+               "--shim", str(SHIM), "--out", str(destination)] + gather_modules(binary, out_dir)
     try:
         result = subprocess.run(command, capture_output=True, text=True, timeout=TRANSLATE_TIMEOUT)
     except subprocess.TimeoutExpired:
         return None, "translation timeout"
     if result.returncode != 0:
         return None, (result.stderr.strip().splitlines() or ["(no message)"])[-1]
-    return [p for p in bundle.glob("*.exe") if p.name != "crossport-bus.exe"][0], ""
+    return [p for p in destination.glob("*.exe") if p.name != "crossport-bus.exe"][0], ""
 
 
 def write_files(directory: str, files: dict[str, str], binary: dict[str, str] | None = None) -> None:

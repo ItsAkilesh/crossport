@@ -2,7 +2,7 @@
 File: tools/appsweep/sweep.py
 Purpose: Runs the whole application sweep: write the cases, run them on Linux in WSL, then translate and run them on Windows and report
 Author: Akilesh
-Date: 2026-11-24
+Date: 2026-12-04
 
 Usage: python tools/appsweep/sweep.py OUT_DIR [--distro Ubuntu-24.04]
 Needs a WSL distribution with the applications installed (see PACKAGES), the translator built, and the shim built.
