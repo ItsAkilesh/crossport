@@ -2,7 +2,7 @@
  * File: shim/fd.h
  * Purpose: The file-descriptor table and path mapping that stdio and the POSIX file calls are built on
  * Author: Akilesh
- * Date: 2026-11-06
+ * Date: 2026-12-04
  */
 
 #ifndef CROSSPORT_FD_H
@@ -48,6 +48,9 @@ int shim_wide_to_linux_path(const wchar_t *wide, char *out, size_t out_size);
 void fd_init(void);
 
 /* Descriptor operations. All return -1 with errno set on failure, like their POSIX counterparts. */
+/* Fills `buffer` with cryptographically random bytes; also works in a forked child (see random.c). Returns 0, or -1 with errno set. */
+int shim_random_fill(void *buffer, size_t count);
+
 int shim_fd_open(const char *path, int flags, int mode);
 int shim_fd_adopt(HANDLE handle, int flags);
 /* Like shim_fd_adopt for descriptors that are not plain files; `state` is owned by the descriptor. */

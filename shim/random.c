@@ -2,18 +2,23 @@
  * File: shim/random.c
  * Purpose: Cryptographic random numbers from the system generator: getrandom, getentropy and arc4random
  * Author: Akilesh
- * Date: 2026-10-29
+ * Date: 2026-12-04
  */
 
+#include "fork.h"
 #include "libc_abi.h"
+#include "random_clone.h"
 
 #include <bcrypt.h>
 
 #define GETENTROPY_MAX 256
 
-static int fill(void *buffer, size_t count)
+int shim_random_fill(void *buffer, size_t count)
 {
     uint8_t *bytes = (uint8_t *)buffer;
+    if (shim_fork_is_child()) {
+        return shim_random_clone_fill(buffer, count);
+    }
     while (count > 0) {
         ULONG chunk = count > 0x10000000u ? 0x10000000u : (ULONG)count;
         if (BCryptGenRandom(NULL, bytes, chunk, BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) {
@@ -28,7 +33,7 @@ static int fill(void *buffer, size_t count)
 LIBC_FN int64_t sysv_getrandom(void *buffer, size_t count, unsigned flags)
 {
     (void)flags;
-    return fill(buffer, count) == 0 ? (int64_t)count : -1;
+    return shim_random_fill(buffer, count) == 0 ? (int64_t)count : -1;
 }
 
 LIBC_FN int sysv_getentropy(void *buffer, size_t count)
@@ -36,19 +41,19 @@ LIBC_FN int sysv_getentropy(void *buffer, size_t count)
     if (count > GETENTROPY_MAX) {
         return shim_fail(LINUX_EIO);
     }
-    return fill(buffer, count);
+    return shim_random_fill(buffer, count);
 }
 
 LIBC_FN uint32_t sysv_arc4random(void)
 {
     uint32_t value = 0;
-    fill(&value, sizeof(value));
+    shim_random_fill(&value, sizeof(value));
     return value;
 }
 
 LIBC_FN void sysv_arc4random_buf(void *buffer, size_t count)
 {
-    fill(buffer, count);
+    shim_random_fill(buffer, count);
 }
 
 /* A uniformly distributed value below `bound`, by rejecting the biased top of the range. */

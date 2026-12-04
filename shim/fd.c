@@ -2,14 +2,13 @@
  * File: shim/fd.c
  * Purpose: Linux file descriptors over Win32 handles: open, read, write, seek and close
  * Author: Akilesh
- * Date: 2026-11-24
+ * Date: 2026-12-04
  */
 
 #include "fd.h"
 
 #include <bcrypt.h>
 
-#define RANDOM_CHUNK_BYTES 0x10000000u
 
 typedef struct {
     HANDLE handle;
@@ -172,17 +171,7 @@ static int open_random(int flags)
 
 static int64_t read_random(void *buffer, size_t count)
 {
-    uint8_t *bytes = (uint8_t *)buffer;
-    size_t done = 0;
-    while (done < count) {
-        size_t left = count - done;
-        ULONG chunk = left > RANDOM_CHUNK_BYTES ? RANDOM_CHUNK_BYTES : (ULONG)left;
-        if (BCryptGenRandom(NULL, bytes + done, chunk, BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) {
-            return done > 0 ? (int64_t)done : shim_fail(LINUX_EIO);
-        }
-        done += chunk;
-    }
-    return (int64_t)done;
+    return shim_random_fill(buffer, count) == 0 ? (int64_t)count : shim_fail(LINUX_EIO);
 }
 
 int shim_fd_open(const char *path, int flags, int mode)
@@ -213,6 +202,12 @@ int shim_fd_open(const char *path, int flags, int mode)
         DWORD found = GetFileAttributesW(wide);
         int is_directory = found != INVALID_FILE_ATTRIBUTES && (found & FILE_ATTRIBUTE_DIRECTORY) != 0;
         return shim_fail(is_directory && error == ERROR_ACCESS_DENIED ? LINUX_EISDIR : shim_errno_from_win(error));
+    }
+    BY_HANDLE_FILE_INFORMATION information;
+    if ((flags & LINUX_O_DIRECTORY) != 0 && GetFileInformationByHandle(handle, &information) &&
+        (information.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+        CloseHandle(handle);
+        return shim_fail(LINUX_ENOTDIR); /* rsync probes a name with O_DIRECTORY and relies on this error */
     }
     int fd = shim_fd_adopt(handle, flags);
     if (fd < 0) {

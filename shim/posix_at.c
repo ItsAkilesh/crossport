@@ -2,7 +2,7 @@
  * File: shim/posix_at.c
  * Purpose: The *at path calls (openat, unlinkat, fstatat, ...), link and utimensat
  * Author: Akilesh
- * Date: 2026-11-24
+ * Date: 2026-12-04
  */
 
 #include <string.h>
@@ -55,6 +55,37 @@ static int directory_path(int dirfd, char *out, size_t size)
     return shim_wide_to_linux_path(plain, out, size);
 }
 
+/* True for "X:" or "X:/..." : a drive letter and a colon at the start of a relative name. */
+static int starts_with_drive(const char *path)
+{
+    return ((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) && path[1] == ':' &&
+           (path[2] == '\0' || path[2] == '/');
+}
+
+/* True for "/X:" or "/X:/": the root of a drive. */
+static int is_drive_root(const char *path)
+{
+    return path[0] == '/' && starts_with_drive(path + 1) && (path[3] == '\0' || (path[3] == '/' && path[4] == '\0'));
+}
+
+/*
+ * Programs that walk a path from "/" one component at a time (rsync's symlink-safe chdir) open "/" and then a name per
+ * level. "/" is the current drive's root here, and the drives sit below the real root, so a drive name below a drive
+ * root names that drive.
+ */
+static int resolve_drive_below_root(const char *path, char *out, size_t size)
+{
+    if (strlen(path) + 3 > size) {
+        return shim_fail(LINUX_ENAMETOOLONG);
+    }
+    out[0] = '/';
+    strcpy(out + 1, path);
+    if (path[2] == '\0') {
+        strcpy(out + 3, "/"); /* "D:" alone would be the drive's current directory, not its root */
+    }
+    return 0;
+}
+
 /* `path` made absolute against `dirfd` unless it already is, or the directory is the current one. */
 static int resolve(int dirfd, const char *path, char *out, size_t size)
 {
@@ -71,9 +102,15 @@ static int resolve(int dirfd, const char *path, char *out, size_t size)
     if (directory_path(dirfd, out, size) != 0) {
         return -1;
     }
+    if (is_drive_root(out) && starts_with_drive(path)) {
+        return resolve_drive_below_root(path, out, size);
+    }
     size_t base = strlen(out);
     if (base + 1 + strlen(path) + 1 > size) {
         return shim_fail(LINUX_ENAMETOOLONG);
+    }
+    if (base > 0 && out[base - 1] == '/') {
+        base--; /* the directory is a drive root written with its trailing slash */
     }
     out[base] = '/';
     strcpy(out + base + 1, path);

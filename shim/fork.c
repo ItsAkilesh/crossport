@@ -2,7 +2,7 @@
  * File: shim/fork.c
  * Purpose: fork and vfork as a copy-on-write clone of the process (ntdll RtlCloneUserProcess)
  * Author: Akilesh
- * Date: 2026-12-01
+ * Date: 2026-12-04
  *
  * Windows has no fork, but the NT kernel can clone a process: the child gets a copy-on-write copy of the whole
  * address space (heap, stacks, thread-local slots, every loaded DLL's data) and, with the right flag, the
@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "fork.h"
+#include "random_clone.h"
 #include "time_internal.h"
 
 #define STATUS_PROCESS_CLONED_CODE 0x129
@@ -96,6 +97,7 @@ static void restore_private(const uint8_t was_private[SHIM_MAX_FDS])
 static void become_child(int parent_pid, HANDLE request_out, HANDLE reply_in)
 {
     shim_fork_enter_child(parent_pid, request_out, reply_in);
+    shim_random_enter_child();
     ReleaseSRWLockExclusive(&g_fork_lock);
     shim_process_forget_children();
 }
@@ -153,8 +155,10 @@ LIBC_FN int sysv_fork(void)
     SetHandleInformation(replies_write, HANDLE_FLAG_INHERIT, 0);
     shim_zone_prime();
     AcquireSRWLockExclusive(&g_fork_lock);
+    shim_random_prepare_fork();
     int result = clone_process(requests_write, replies_read, requests_read, replies_write);
     if (result != 0) {
+        shim_random_after_fork_parent();
         ReleaseSRWLockExclusive(&g_fork_lock);
         CloseHandle(requests_write);
         CloseHandle(replies_read);
