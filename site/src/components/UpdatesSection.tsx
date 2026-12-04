@@ -15,7 +15,7 @@ export function UpdatesSection() {
       id="latest"
       eyebrow="Latest"
       title="What changed most recently."
-      intro="Taken from the changelog. Version 0.7.29 is current: of Ubuntu's 488 dynamically linked /usr/bin programs, 439 (90%) translate and 372 (76%) match Linux. The latest application sweep matches Linux on all 169 selected invocations. Both sets were used to find and fix defects, so they show development progress. On 244 programs chosen by a rule fixed in advance, 81% translate and 53% match Linux byte for byte (66% after normalizing the program's path)."
+      intro="Taken from the changelog. Version 0.7.30 is current: of Ubuntu's 488 dynamically linked /usr/bin programs, 439 (90%) translate and 372 (76%) match Linux. The latest application sweep matches Linux on all 169 selected invocations. Both sets were used to find and fix defects, so they show development progress. On 244 programs chosen by a rule fixed in advance, 81% translate and 53% match Linux byte for byte (66% after normalizing the program's path)."
     >
       <ol className="updates" aria-label="Recent changes">
         {UPDATES.map((update) => (

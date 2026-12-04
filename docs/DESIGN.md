@@ -173,9 +173,21 @@ everywhere (1000) and the peer's pid when `SIO_AF_UNIX_GETPEERPID` exists. `unix
   `SIGWINCH` are ignored by default). The parent's `waitpid` reports a child that exits with 128 plus a signal it sent
   as killed by that signal. The reader is a thread, never an APC, which keeps the red-zone rule. `SIGKILL`, a process
   outside the family (a program started with `CreateProcess`, a grandparent) and a process with no mailbox still end by
-  `TerminateProcess`. Limits: a handler runs on another thread, so a blocking call in the main thread is not interrupted
-  with `EINTR`; `sigprocmask`, `SA_RESETHAND`, `SA_NODEFER` and the mask in `sigaction` are still recorded and ignored;
-  signals do not queue (each is one byte in a pipe, so duplicates are kept, but real-time signal data is not carried).
+  `TerminateProcess`. Limits: signals do not queue (each is one byte in a pipe, so duplicates are kept, but real-time signal data is not carried).
+  **Masks and interrupted calls (0.7.30).** A signal mask is 64 bits. The main thread's mask is a variable that helper threads also read,
+  because a signal from outside is handled as if the main thread received it; other threads keep theirs in a thread cell.
+  A blocked signal becomes pending (one bit, no queue) and its handler runs inside the `sigprocmask`, `pthread_sigmask` or
+  `sigsetmask` call that releases it, as on Linux. `sigaction` keeps the flags and the mask: while a handler runs its own mask and the signal
+  itself are held back (unless `SA_NODEFER`), and `SA_RESETHAND` restores the default first. `sigpending`, `sigsuspend`, `pause`, `sigwait`,
+  `sigwaitinfo` and `sigtimedwait` work on the same state. A handler that runs on a helper thread interrupts a blocking call in the main
+  thread (`signal_block.c`): the call marks itself with `shim_block_begin` and waits on an event as well, and a finished handler signals
+  that event and cancels a synchronous read in progress (`CancelSynchronousIo`). `sleep`, `usleep`, `nanosleep`, `clock_nanosleep`, `poll`,
+  `ppoll`, `select`, `pause` and `sigsuspend` then fail with `EINTR` (`sleep` returns the seconds left, `nanosleep` the time left); `read` on a
+  pipe, file or terminal and `waitpid` fail with `EINTR` unless the handler has `SA_RESTART`, when they start again. The interrupt is recorded
+  only while a call is blocked, so a signal between two calls does not spoil the second. `signal()` installs with `SA_RESTART`, as glibc does.
+  Limits: only the main thread is interrupted (a blocking call in another thread is not), a socket read or write is not interrupted, a signal
+  between the end of a handler and the next blocking call is lost to `EINTR` as on Linux, and signals sent to another thread with `pthread_kill` are
+  not directed. `signal_masks` tests all of this.
   `fork_signals` tests handlers, `SIG_IGN`, the default action, child to parent, a reaped child and the `rsync` pattern.
   **Random bytes in a clone (0.7.28).** `BCryptGenRandom` terminates a process that is a clone of a clone (exit code 10,
   no message; found when `rsync`'s receiver, a grandchild, opened `/dev/urandom` for a temporary name), and

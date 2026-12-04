@@ -16,6 +16,12 @@ export interface Update {
 
 export const UPDATES: readonly Update[] = [
   {
+    version: "0.7.30",
+    title: "Signal masks and interrupted calls",
+    summary:
+      "Blocked signals wait until they are released, sigaction's mask and flags apply, and a handler that runs during sleep, poll, read or waitpid makes the call fail with EINTR, or restart with SA_RESTART. sigsuspend, pause and sigwait work.",
+  },
+  {
     version: "0.7.29",
     title: "ffmpeg runs: quad-precision math, CPU affinity and the program's own path",
     summary:

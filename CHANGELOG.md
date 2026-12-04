@@ -7,6 +7,12 @@ bumped in the same commit as the change. Releases are tagged by the maintainer, 
 
 ## Unreleased
 
+## 0.7.30
+
+- Signal masks: `sigprocmask`, `pthread_sigmask` and `sigsetmask` block signals, a blocked signal is pending until released (`sigpending`), and its handler runs inside the call that releases it. `sigaction` keeps its flags and mask: the action's mask and the signal itself are held back while the handler runs (`SA_NODEFER` lifts the second), and `SA_RESETHAND` restores the default. `sigsuspend`, `pause`, `sigwait`, `sigwaitinfo` and `sigtimedwait` work (`shim/signal_mask.c`). They replace stubs that accepted a mask and did nothing.
+- `EINTR`: a handler that runs while the main thread is blocked interrupts the call (`shim/signal_block.c`). `sleep`, `usleep`, `nanosleep`, `clock_nanosleep`, `poll`, `ppoll`, `select`, `pause` and `sigsuspend` fail with `EINTR` and report the time left; `read` on a pipe, file or terminal and `waitpid` fail with `EINTR` unless the handler has `SA_RESTART`. `raise` of a signal with the default action now ends the process, as on Linux. The corpus case `signal_masks` checks 27 behaviours and matches Linux.
+- Known: only the main thread is interrupted, socket reads and writes are not, and Ctrl-C is still not delivered.
+
 ## 0.7.29
 
 - Quad-precision math: the 38 `f128` functions `ffmpeg` imports and their relatives (`shim/float128_math.c`), and `cabsl`, `cexpl`, `clogl`, `csinl`, `ccosl`, `csqrtl`, `cpowl` (`shim/complex_math.c`). The rounding functions are exact in quad precision; the others are computed in `long double`, so they are correct to 64 bits. A quad complex value is passed in memory, as a struct of two quads. The corpus case `float128_math` matches Linux, including the complex calls.

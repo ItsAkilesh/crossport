@@ -27,7 +27,6 @@ empty result without their effect.
 | `pthread_mutexattr_setrobust`, `pthread_mutexattr_setprotocol` | owner-death recovery, priority inheritance | accepted, ignored | no recovery when an owner dies; no inheritance |
 | `__register_atfork` (`pthread_atfork`) | handlers run around `fork` | accepted, never run | state a handler should protect is not protected in a forked child |
 | `posix_spawnattr_setflags`, `setpgroup`, `setsigdefault`, `setsigmask` | child gets the process group or signal state | accepted, ignored | the child starts with Windows' defaults |
-| `pthread_sigmask`, `sigprocmask`, `sigsetmask` | block signals | accepted, nothing blocked | only matters for signals the shim can deliver (see `kill` below) |
 | `setrlimit`, `setpriority`, `nice`, `personality` | limit or priority change | accepted, ignored | limits are not enforced |
 | `setpgid`, `tcsetpgrp`, `tcflush`, `tcflow` | process-group and terminal control | accepted, ignored | job control does not work |
 | `mlock`, `mlockall`, `munlock*`, `posix_fadvise*`, `posix_madvise`, `malloc_trim`, `malloc_info` | hints | accepted, ignored | none, they are hints (`mlock` gives no residency guarantee) |
@@ -42,10 +41,9 @@ empty result without their effect.
 
 ## Signals between processes
 
-`kill(pid, sig)` to another process ends that process (and the parent's `waitpid` reports the signal); the target's handler never runs, and
-`SIGUSR1` and `SIGUSR2` have no handler delivery across processes. `rsync` tells its receiver to finish with `SIGUSR2`, copies the data correctly,
-and then exits with status 16 for that reason. Delivering signals between a parent and a forked child would need a mailbox of anonymous
-objects inherited at `fork`, because named kernel objects do not work in a forked child (see `docs/DESIGN.md`, "fork").
+`kill(pid, sig)` reaches a process only if it is this process, a child it forked or the parent that forked it (a mailbox pipe carries the signal,
+see `docs/DESIGN.md`, "Signals between processes"). The target's handler runs, the signal is ignored, or the default action ends it. `kill` to any other
+process, and `SIGKILL`, end the target with `TerminateProcess`. Signals that nothing sends (Ctrl-C, `SIGSEGV`, `SIGPIPE`) are not delivered.
 
 ## Why most are left as they are
 
