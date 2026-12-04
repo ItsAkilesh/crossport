@@ -2,7 +2,7 @@
  * File: shim/fork_proxy.c
  * Purpose: How a forked child starts programs: the child's requests and the parent's service thread that answers them
  * Author: Akilesh
- * Date: 2026-12-01
+ * Date: 2026-12-04
  *
  * A clone made by fork is not registered with the Win32 subsystem server, so CreateProcess crashes in it. The
  * parent keeps one service thread per child; the child sends it the command line, environment and its three
@@ -245,7 +245,7 @@ static DWORD WINAPI serve(LPVOID argument)
  * which depend on window-system state the clone does not have, and the process crashes. The service thread
  * needs nothing from any DLL's per-thread setup.
  */
-static HANDLE create_quiet_thread(LPTHREAD_START_ROUTINE start, void *argument)
+HANDLE shim_create_quiet_thread(LPTHREAD_START_ROUTINE start, void *argument)
 {
     NtCreateThreadExFunction create =
         (NtCreateThreadExFunction)(void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtCreateThreadEx");
@@ -264,7 +264,7 @@ int shim_fork_start_service(HANDLE requests, HANDLE replies, HANDLE child)
     HANDLE thread = NULL;
     if (service != NULL) {
         *service = (Service){.requests = requests, .replies = replies, .child = child};
-        thread = create_quiet_thread(serve, service);
+        thread = shim_create_quiet_thread(serve, service);
     }
     if (thread == NULL) {
         HeapFree(GetProcessHeap(), 0, service);

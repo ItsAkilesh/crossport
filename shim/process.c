@@ -2,7 +2,7 @@
  * File: shim/process.c
  * Purpose: Start child processes on Windows: standard handle redirection, the child table, waiting and terminating
  * Author: Akilesh
- * Date: 2026-12-01
+ * Date: 2026-12-04
  *
  * The spawn family maps onto CreateProcess; only descriptors 0, 1 and 2 can be given to a program it starts.
  * A forked child cannot call CreateProcess, so it starts programs through its parent (fork.c).
@@ -23,6 +23,7 @@ typedef struct {
     int pid;
     HANDLE process;
     int killed_by; /* signal number when shim_process_kill ended it, else 0 */
+    int signaled;  /* signal number last sent through its mailbox, else 0 */
 } Child;
 
 static Child g_children[MAX_CHILDREN];
@@ -40,6 +41,17 @@ static int remember(int pid, HANDLE process)
     }
     ReleaseSRWLockExclusive(&g_lock);
     return is_stored;
+}
+
+void shim_process_note_signal(int pid, int signal_number)
+{
+    AcquireSRWLockExclusive(&g_lock);
+    for (size_t i = 0; i < MAX_CHILDREN; i++) {
+        if (g_children[i].pid == pid) {
+            g_children[i].signaled = signal_number;
+        }
+    }
+    ReleaseSRWLockExclusive(&g_lock);
 }
 
 static void shim_process_mark_killed(int pid, int signal_number)
@@ -147,8 +159,13 @@ int shim_process_start(const wchar_t *application, wchar_t *command_line, const 
 }
 
 /* The wait status of an exited child: exit code in the high byte, or the signal that ended it. */
-static int encode_status(DWORD exit_code, int killed_by)
+/* A process that ended with 128 plus the number of a signal we sent it died of that signal (its default action). */
+static int encode_status(DWORD exit_code, const Child *child)
 {
+    int killed_by = child->killed_by;
+    if (killed_by == 0 && child->signaled != 0 && exit_code == (DWORD)(EXIT_KILLED_BASE + child->signaled)) {
+        killed_by = child->signaled;
+    }
     if (killed_by != 0) {
         return killed_by;
     }
@@ -167,7 +184,7 @@ static int finish(Child *child, int *status)
     GetExitCodeProcess(child->process, &code);
     int pid = child->pid;
     if (status != NULL) {
-        *status = encode_status(code, child->killed_by);
+        *status = encode_status(code, child);
     }
     CloseHandle(child->process);
     memset(child, 0, sizeof(*child));

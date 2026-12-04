@@ -2,13 +2,14 @@
  * File: shim/threads.c
  * Purpose: pthread thread lifecycle on Win32 threads: create, join, detach, self, exit and attributes
  * Author: Akilesh
- * Date: 2026-11-24
+ * Date: 2026-12-04
  *
  * A pthread_t is a pointer to a heap Thread that outlives the Windows thread
  * until it is joined or detached. The state word arbitrates the races between
  * a thread finishing and another thread joining or detaching it.
  */
 
+#include "fork.h"
 #include "internal.h"
 #include "threads.h"
 #include "tls.h"
@@ -133,6 +134,24 @@ EXPORT SYSV int pthread_create(uint64_t *out, const Attr *attr, StartRoutine sta
         thread->handle = handle;
     }
     return 0;
+}
+
+int shim_thread_start_quiet(void *(SYSV *start)(void *), void *argument)
+{
+    Thread *thread = new_thread();
+    if (thread == NULL) {
+        return 0;
+    }
+    thread->start = start;
+    thread->argument = argument;
+    thread->state = STATE_DETACHED;
+    HANDLE handle = shim_create_quiet_thread(thread_main, thread);
+    if (handle == NULL) {
+        free_thread(thread);
+        return 0;
+    }
+    CloseHandle(handle); /* the thread may already be gone: do not touch `thread` again */
+    return 1;
 }
 
 static int is_joinable(const Thread *thread)

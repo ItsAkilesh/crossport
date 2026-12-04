@@ -2,12 +2,13 @@
  * File: shim/process_posix.c
  * Purpose: waitpid, kill, system, popen and pclose
  * Author: Akilesh
- * Date: 2026-12-01
+ * Date: 2026-12-04
  */
 
 #include <string.h>
 
 #include "process.h"
+#include "signal_mailbox.h"
 
 #define SPAWN_WNOHANG 1
 #define MAX_POPEN 64
@@ -76,8 +77,15 @@ LIBC_FN int sysv_kill(int pid, int signal_number)
         CloseHandle(process);
         return 0;
     }
-    return signal_number < 0 || signal_number > SIGNAL_RAISE_LIMIT ? shim_fail(LINUX_EINVAL)
-                                                                    : shim_process_terminate(pid, signal_number);
+    if (signal_number < 0 || signal_number > SIGNAL_RAISE_LIMIT) {
+        return shim_fail(LINUX_EINVAL);
+    }
+    int sent = shim_mailbox_send(pid, signal_number);
+    if (sent == MAILBOX_SENT) {
+        shim_process_note_signal(pid, signal_number);
+        return 0;
+    }
+    return sent == MAILBOX_GONE ? shim_fail(LINUX_ESRCH) : shim_process_terminate(pid, signal_number);
 }
 
 /* Runs `cmd.exe /c` for a shell command; the shell dialect differs from sh, but simple commands agree. */

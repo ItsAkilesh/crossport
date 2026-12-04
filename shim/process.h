@@ -2,7 +2,7 @@
  * File: shim/process.h
  * Purpose: Child processes: spawning with redirected standard handles, and the table waitpid and kill read
  * Author: Akilesh
- * Date: 2026-10-29
+ * Date: 2026-12-04
  */
 
 #ifndef CROSSPORT_PROCESS_H
@@ -36,6 +36,9 @@ wchar_t *shim_environment_block(char *const envp[]);
 
 /* Waits for a child (any child when `pid` is -1). Returns its id, 0 when `no_wait` and still running, -1 on error. */
 int shim_process_wait(int pid, int *status, int no_wait);
+
+/* Records that a signal was delivered to a child, so that waitpid reports it if the child dies with its default action. */
+void shim_process_note_signal(int pid, int signal_number);
 
 /* Terminates a process as `signal_number` would. Returns 0, or -1 with errno set (ESRCH, EPERM). */
 int shim_process_terminate(int pid, int signal_number);

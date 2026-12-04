@@ -2,7 +2,7 @@
  * File: shim/posix_timers.c
  * Purpose: POSIX per-process timers: timer_create, timer_settime, timer_gettime, timer_getoverrun and timer_delete
  * Author: Akilesh
- * Date: 2026-12-01
+ * Date: 2026-12-04
  *
  * Each timer owns one helper thread created through the shim's pthread_create, so it has the thread-local state guest code needs
  * (stack-protector canary, errno). The thread waits on a high-resolution waitable timer and a stop event. Expiry is computed on the
@@ -90,7 +90,7 @@ typedef void *(SYSV *ThreadStart)(void *);
 int SYSV pthread_create(uint64_t *out, const void *attr, ThreadStart start, void *argument);
 int SYSV pthread_join(uint64_t id, void **result);
 int SYSV pthread_detach(uint64_t id);
-void shim_deliver_timer_signal(int signal_number);
+void shim_deliver_signal(int signal_number);
 
 static SRWLOCK g_lock = SRWLOCK_INIT;
 static PosixTimer *g_timers[TIMER_LIMIT];
@@ -225,7 +225,7 @@ static void fire(const PosixTimer *timer)
     if (timer->notify == SIGEV_THREAD_KIND) {
         start_notify_thread(timer);
     } else if (timer->notify != SIGEV_NONE_KIND) {
-        shim_deliver_timer_signal(timer->signal_number);
+        shim_deliver_signal(timer->signal_number);
     }
 }
 

@@ -2,7 +2,7 @@
  * File: shim/timers.c
  * Purpose: alarm, setitimer, clock_nanosleep and clock_settime: the real-time timer signal and the sleeping calls built on the clocks
  * Author: Akilesh
- * Date: 2026-11-24
+ * Date: 2026-12-04
  *
  * Found by the compatibility survey (alarm blocks 64 programs of Ubuntu's /usr/bin). One real-time timer per process, as on Linux:
  * a Windows timer-queue timer raises SIGALRM when it expires. The handler runs on the timer's thread, so it must not use
@@ -28,7 +28,7 @@ typedef struct {
     TimeVal value;
 } ITimerVal;
 
-void shim_deliver_timer_signal(int signal_number);
+void shim_deliver_signal(int signal_number);
 LIBC_FN int sysv_clock_gettime(int clock, int64_t *out);
 LIBC_FN int sysv_nanosleep(const int64_t *request, int64_t *remaining);
 
@@ -46,7 +46,7 @@ static VOID CALLBACK fired(PVOID context, BOOLEAN is_timer)
     } else {
         g_deadline_ms = GetTickCount64() + g_period_ms;
     }
-    shim_deliver_timer_signal(SIGNAL_ALARM);
+    shim_deliver_signal(SIGNAL_ALARM);
 }
 
 /* Milliseconds until the timer fires, rounded up, or 0 when none is set. Caller holds the lock. */

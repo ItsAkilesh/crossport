@@ -161,10 +161,30 @@ everywhere (1000) and the peer's pid when `SIO_AF_UNIX_GETPEERPID` exists. `unix
   Known limits: only the forking thread exists in the child (locks held by other threads at that moment stay
   held, and a `pthread_t` of another thread cannot be joined); `pthread_atfork` handlers do not run; a child whose
   parent has exited cannot start programs; the clone's console access is untested (the corpus runs with redirected
-  streams); `shutdown` and socket options on a clone's socket descriptors are unsupported; and a signal sent to another
-  process terminates it, so a program that signals its sibling to finish cleanly (`rsync`'s generator sends `SIGUSR2` to
-  its receiver) copies its data correctly and then reports that the sibling died by a signal. A mailbox of anonymous
-  objects inherited at fork would deliver signals between parent and child; named objects do not work in a clone.
+  streams); `shutdown` and socket options on a clone's socket descriptors are unsupported; and a clone that itself forks
+  cannot ask Windows for random bytes (see below).
+  **Signals between processes (0.7.28).** `kill` used to end the target with `TerminateProcess`, so a program that tells
+  its sibling to finish cleanly (`rsync`'s generator sends `SIGUSR2` to its receiver) saw the sibling die by a signal.
+  Now each process that forks owns a mailbox, an anonymous pipe that the clone inherits, which a reader thread in that
+  process drains (`signal_mailbox.c`). The parent keeps the write end of each child's pipe and each child holds the
+  write end of its parent's, so a parent and its forked children can signal each other. The reader thread calls
+  `shim_deliver_signal`: the registered handler runs on that thread, as a timer's already did, an ignored signal does
+  nothing, and the default action ends the process with 128 plus the signal number (`SIGCHLD`, `SIGCONT`, `SIGURG` and
+  `SIGWINCH` are ignored by default). The parent's `waitpid` reports a child that exits with 128 plus a signal it sent
+  as killed by that signal. The reader is a thread, never an APC, which keeps the red-zone rule. `SIGKILL`, a process
+  outside the family (a program started with `CreateProcess`, a grandparent) and a process with no mailbox still end by
+  `TerminateProcess`. Limits: a handler runs on another thread, so a blocking call in the main thread is not interrupted
+  with `EINTR`; `sigprocmask`, `SA_RESETHAND`, `SA_NODEFER` and the mask in `sigaction` are still recorded and ignored;
+  signals do not queue (each is one byte in a pipe, so duplicates are kept, but real-time signal data is not carried).
+  `fork_signals` tests handlers, `SIG_IGN`, the default action, child to parent, a reaped child and the `rsync` pattern.
+  **Random bytes in a clone (0.7.28).** `BCryptGenRandom` terminates a process that is a clone of a clone (exit code 10,
+  no message; found when `rsync`'s receiver, a grandchild, opened `/dev/urandom` for a temporary name), and
+  `RtlGenRandom` fails there. The parent therefore draws a 256-bit seed for each child just before the clone, and the
+  child expands it with ChaCha20, replacing the key after every request (`random_clone.c`). `fork_random` tests a
+  parent, a child, a grandchild and a second child. **Walking a path from `/` (0.7.28).** `rsync` 3.2.8 changes
+  directory by opening `/` and then one name at a time. `/` is the current drive's root here, so a drive name below a
+  drive root now names that drive, and `O_DIRECTORY` on a name that is not a directory fails with `ENOTDIR` (it
+  opened the file). `path_walk` tests both.
 - **File mappings.** `mmap` supports files (shared and private views, offsets that are not a multiple of
   Windows' 64 KiB granularity, `msync`, `mprotect`) and anonymous memory (`mremap`, `MADV_DONTNEED`).
   Unmapping part of a file view is accepted but does nothing. `mmap_files` tests it.
@@ -536,6 +556,14 @@ Built before the translator, because agents and humans both need fast, objective
   `NameOwnerChanged`, and errors for calls whose service is missing or dies. It does not pass file descriptors,
   activate services, or enforce policy. The shim starts it on demand and sets `DBUS_SESSION_BUS_ADDRESS`
   (section 2.13).
+
+- **Signals between processes (decided 2026-12-04):** a pipe mailbox per forking process, read by a thread in the target
+  (the notes on `fork` above, "Signals between processes"). The options were: (a) named events or pipes keyed by process id, which
+  would reach any shim process but cannot be opened in a clone (named objects fail there), so the `fork` family that
+  needs signals most would be left out; (b) an APC or a suspended-thread context change on the target's main thread,
+  which would interrupt blocking calls as Linux does but breaks the red-zone decision above; (c) inherited anonymous
+  pipes (chosen), which work in clones and need no new privilege, at the cost of reaching only a process's parent and
+  forked children and of running the handler on a helper thread.
 
 ### Open
 

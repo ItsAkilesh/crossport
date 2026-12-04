@@ -16,6 +16,7 @@
 
 #include "fork.h"
 #include "random_clone.h"
+#include "signal_mailbox.h"
 #include "time_internal.h"
 
 #define STATUS_PROCESS_CLONED_CODE 0x129
@@ -97,6 +98,7 @@ static void restore_private(const uint8_t was_private[SHIM_MAX_FDS])
 static void become_child(int parent_pid, HANDLE request_out, HANDLE reply_in)
 {
     shim_fork_enter_child(parent_pid, request_out, reply_in);
+    shim_mailbox_enter_child();
     shim_random_enter_child();
     ReleaseSRWLockExclusive(&g_fork_lock);
     shim_process_forget_children();
@@ -155,9 +157,11 @@ LIBC_FN int sysv_fork(void)
     SetHandleInformation(replies_write, HANDLE_FLAG_INHERIT, 0);
     shim_zone_prime();
     AcquireSRWLockExclusive(&g_fork_lock);
+    shim_mailbox_stage_fork();
     shim_random_prepare_fork();
     int result = clone_process(requests_write, replies_read, requests_read, replies_write);
     if (result != 0) {
+        shim_mailbox_after_fork_parent(result > 0 ? result : 0);
         shim_random_after_fork_parent();
         ReleaseSRWLockExclusive(&g_fork_lock);
         CloseHandle(requests_write);

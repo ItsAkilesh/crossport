@@ -2,7 +2,7 @@
  * File: shim/fork.h
  * Purpose: fork support: what a cloned child needs from its parent to start programs, and how process.c reaches it
  * Author: Akilesh
- * Date: 2026-12-01
+ * Date: 2026-12-04
  */
 
 #ifndef CROSSPORT_FORK_H
@@ -38,6 +38,9 @@ void shim_fork_enter_child(int parent_pid, HANDLE request_out, HANDLE reply_in);
 /* Starts the thread that serves a clone's requests. Owns `requests`, `replies` and `child` from here on, even on
  * failure. Returns 1 if the thread runs, else 0. */
 int shim_fork_start_service(HANDLE requests, HANDLE replies, HANDLE child);
+
+/* Starts a thread the loader does not announce to the DLLs (see fork_proxy.c). Returns its handle, or NULL. */
+HANDLE shim_create_quiet_thread(LPTHREAD_START_ROUTINE start, void *argument);
 
 /* CreatePipe, except in a forked child, where it would fail (see fork.c). Same contract as CreatePipe. */
 BOOL shim_create_pipe(HANDLE *read_end, HANDLE *write_end, SECURITY_ATTRIBUTES *attributes, DWORD size);

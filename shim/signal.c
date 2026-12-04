@@ -1,17 +1,23 @@
 /*
  * File: shim/signal.c
- * Purpose: Signal handler registration and raise; no asynchronous delivery except what raise and abort do
+ * Purpose: Signal handler registration, raise, and the action a signal has when a timer or another process delivers it
  * Author: Akilesh
- * Date: 2026-11-24
+ * Date: 2026-12-04
  *
  * Handlers are recorded so programs that install them (Lua and sqlite do for SIGINT) behave, and raise()
- * calls them. Asynchronous signals such as Ctrl-C are not delivered yet.
+ * calls them. Signals from a timer or from a forked parent or child arrive on a helper thread (signal_mailbox.c);
+ * asynchronous signals such as Ctrl-C are not delivered yet.
  */
 
 #include "libc_abi.h"
+#include "signal_mailbox.h"
 
 #define SIGNAL_COUNT 65
 #define SIGNAL_ABORT 6
+#define SIGNAL_CHILD 17
+#define SIGNAL_CONTINUE 18
+#define SIGNAL_URGENT 23
+#define SIGNAL_WINDOW_CHANGE 28
 #define KILLED_BY_SIGNAL_BASE 128u
 #define SIG_DEFAULT ((uintptr_t)0)
 #define SIG_IGNORED ((uintptr_t)1)
@@ -113,11 +119,19 @@ LIBC_FN int sysv_raise(int signal_number)
     return 0;
 }
 
+/* A signal whose default action leaves the process running. */
+static int is_ignored_by_default(int signal_number)
+{
+    return signal_number == SIGNAL_CHILD || signal_number == SIGNAL_CONTINUE || signal_number == SIGNAL_URGENT ||
+           signal_number == SIGNAL_WINDOW_CHANGE;
+}
+
 /*
- * Delivers a signal a timer raised: the handler runs on the thread that delivers it, and the default action of SIGALRM ends the process
- * with the status a shell reports for a process killed by it (128 plus the signal number).
+ * Delivers a signal that did not come from this thread (a timer, or another process through the mailbox): the handler
+ * runs on the thread that delivers it, and the default action of a fatal signal ends the process with the status a
+ * shell reports for a process killed by it (128 plus the signal number).
  */
-void shim_deliver_timer_signal(int signal_number)
+void shim_deliver_signal(int signal_number)
 {
     uintptr_t handler = g_handlers[signal_number];
     if (handler == SIG_IGNORED) {
@@ -127,5 +141,7 @@ void shim_deliver_timer_signal(int signal_number)
         ((Handler)handler)(signal_number);
         return;
     }
-    ExitProcess(KILLED_BY_SIGNAL_BASE + (UINT)signal_number);
+    if (!is_ignored_by_default(signal_number)) {
+        ExitProcess(KILLED_BY_SIGNAL_BASE + (UINT)signal_number);
+    }
 }
