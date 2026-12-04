@@ -8,7 +8,7 @@
  * thread (signal_mailbox.c), which runs the handler as if the main thread received it: the main thread's mask applies, the
  * action's own mask and the signal are held back while the handler runs (unless SA_NODEFER), SA_RESETHAND restores the default
  * first, and when the handler returns it interrupts a blocking call in the main thread (signal_block.c). Blocked signals wait in
- * signal_mask.c. Asynchronous signals such as Ctrl-C are not delivered yet.
+ * signal_mask.c. Signals from the console (Ctrl-C) come through signal_console.c.
  */
 
 #include <string.h>
@@ -161,6 +161,15 @@ LIBC_FN int sysv_raise(int signal_number)
     }
     deliver(signal_number, 0);
     return 0;
+}
+
+int shim_signal_disposition(int signal_number)
+{
+    if (signal_number < 1 || signal_number > SIGNAL_MAX) {
+        return SIGNAL_DEFAULT_ACTION;
+    }
+    uintptr_t handler = g_actions[signal_number].handler;
+    return handler == SIG_DEFAULT ? SIGNAL_DEFAULT_ACTION : (handler == SIG_IGNORED ? SIGNAL_IS_IGNORED : SIGNAL_HAS_HANDLER);
 }
 
 /* A signal that did not come from this thread (a timer, or another process through the mailbox). */

@@ -35,4 +35,8 @@ int shim_mailbox_send(int pid, int signal_number);
 /* Runs the action a signal has in this process: its handler, nothing, or the default (end the process). */
 void shim_deliver_signal(int signal_number);
 
+/* What the program has set for a signal: nothing (the default action), SIG_IGN, or a handler. */
+enum SignalDisposition { SIGNAL_DEFAULT_ACTION = 0, SIGNAL_IS_IGNORED = 1, SIGNAL_HAS_HANDLER = 2 };
+int shim_signal_disposition(int signal_number);
+
 #endif

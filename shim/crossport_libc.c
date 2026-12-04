@@ -14,6 +14,7 @@
 #include "args.h"
 #include "libc_abi.h"
 #include "signal_block.h"
+#include "signal_console.h"
 #include "startinfo.h"
 #include "stdio_internal.h"
 #include "threads.h"
@@ -237,6 +238,7 @@ EXPORT void crossport_start(const StartInfo *info)
     stdio_init();
     env_init();
     shim_block_init_main_thread();
+    shim_console_signals_install();
     shim_stack_end_init();
     shim_rtld_global_init();
     shim_apply_env_file();
