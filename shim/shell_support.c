@@ -3,7 +3,7 @@
  * Purpose: Calls shells, terminal multiplexers and system monitors need: confstr, imaxdiv, tcsetpgrp, sigsetmask, sigsuspend, wait3, futimes,
  *          strxfrm_l, termios speeds, closefrom, base64 for the resolver, exp10f and wcsrtombs_chk
  * Author: Akilesh
- * Date: 2026-11-24
+ * Date: 2026-12-04
  *
  * Found by the second application sweep: bash, dash, zsh, tmux and htop each failed to translate on a handful of these.
  */
@@ -101,19 +101,6 @@ LIBC_FN int sysv_tcsetpgrp(int fd, int group)
     (void)fd;
     (void)group;
     return 0;
-}
-
-LIBC_FN int sysv_sigsetmask(int mask)
-{
-    (void)mask;
-    return 0;
-}
-
-/* sigsuspend(2) returns after a signal handler runs; the shim runs none asynchronously, so it reports the interruption at once. */
-LIBC_FN int sysv_sigsuspend(const void *mask)
-{
-    (void)mask;
-    return shim_fail(LINUX_EINTR);
 }
 
 LIBC_FN int sysv_wait3(int *status, int options, void *usage)

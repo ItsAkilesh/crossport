@@ -2,7 +2,7 @@
  * File: shim/crossport_libc.c
  * Purpose: Startup of a translated program: load its libraries, bind imports, set up TLS, run constructors and main
  * Author: Akilesh
- * Date: 2026-12-01
+ * Date: 2026-12-04
  *
  * crossport_start is called by the PE entry stub with the Microsoft x64
  * convention; everything translated code calls uses sysv_abi (see internal.h).
@@ -13,6 +13,7 @@
 #include "env_internal.h"
 #include "args.h"
 #include "libc_abi.h"
+#include "signal_block.h"
 #include "startinfo.h"
 #include "stdio_internal.h"
 #include "threads.h"
@@ -235,6 +236,7 @@ EXPORT void crossport_start(const StartInfo *info)
     fd_init();
     stdio_init();
     env_init();
+    shim_block_init_main_thread();
     shim_stack_end_init();
     shim_rtld_global_init();
     shim_apply_env_file();

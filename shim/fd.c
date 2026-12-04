@@ -6,6 +6,7 @@
  */
 
 #include "fd.h"
+#include "signal_block.h"
 
 #include <bcrypt.h>
 
@@ -246,6 +247,29 @@ int shim_fd_close(int fd)
     return (entry.is_standard || CloseHandle(entry.handle)) ? 0 : shim_fail_from_win();
 }
 
+/* A signal handler that runs while the read waits cancels it; without SA_RESTART the read then fails with EINTR, with it the read starts again. */
+static int64_t read_handle(HANDLE handle, void *buffer, size_t count)
+{
+    DWORD chunk = count > 0x40000000u ? 0x40000000u : (DWORD)count;
+    for (;;) {
+        DWORD got = 0;
+        shim_block_begin(BLOCK_RESTARTABLE);
+        BOOL is_done = ReadFile(handle, buffer, chunk, &got, NULL);
+        DWORD error = is_done ? 0 : GetLastError();
+        int is_interrupted = shim_block_end();
+        if (is_done) {
+            return got;
+        }
+        if (error == ERROR_OPERATION_ABORTED) {
+            if (is_interrupted) {
+                return shim_fail(LINUX_EINTR);
+            }
+            continue;
+        }
+        return (error == ERROR_BROKEN_PIPE || error == ERROR_HANDLE_EOF) ? 0 : shim_fail(shim_errno_from_win(error));
+    }
+}
+
 int64_t shim_fd_read(int fd, void *buffer, size_t count)
 {
     FdEntry entry;
@@ -270,13 +294,7 @@ int64_t shim_fd_read(int fd, void *buffer, size_t count)
     if (entry.kind == FD_KIND_PIPE && entry.is_nonblocking && (shim_fd_ready(fd, 1) & 1) == 0) {
         return shim_fail(LINUX_EAGAIN);
     }
-    DWORD chunk = count > 0x40000000u ? 0x40000000u : (DWORD)count;
-    DWORD got = 0;
-    if (!ReadFile(entry.handle, buffer, chunk, &got, NULL)) {
-        DWORD error = GetLastError();
-        return (error == ERROR_BROKEN_PIPE || error == ERROR_HANDLE_EOF) ? 0 : shim_fail(shim_errno_from_win(error));
-    }
-    return got;
+    return read_handle(entry.handle, buffer, count);
 }
 
 int64_t shim_fd_write(int fd, const void *buffer, size_t count)

@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "fork.h"
+#include "signal_block.h"
 
 #define MAX_CHILDREN 256
 #define SIGNAL_SEGV 11
@@ -220,7 +221,10 @@ int shim_process_wait(int pid, int *status, int no_wait)
         if (no_wait) {
             return 0;
         }
-        WaitForMultipleObjects((DWORD)count, handles, FALSE, INFINITE);
+        shim_block_wait(handles, (DWORD)count, INFINITE, BLOCK_RESTARTABLE);
+        if (shim_block_end()) {
+            return shim_fail(LINUX_EINTR);
+        }
     }
 }
 

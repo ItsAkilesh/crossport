@@ -2,12 +2,13 @@
  * File: shim/time.c
  * Purpose: Clocks, sleeping, and UTC calendar conversion (gmtime, timegm, mktime); local time is UTC
  * Author: Akilesh
- * Date: 2026-10-29
+ * Date: 2026-12-04
  *
  * Local time zones are not implemented: localtime and mktime behave as UTC, which is what a glibc
  * system with TZ=UTC or no zone data does. The corpus pins TZ=UTC.
  */
 
+#include "signal_block.h"
 #include "time_internal.h"
 
 #define SECONDS_PER_DAY 86400
@@ -98,29 +99,42 @@ LIBC_FN double sysv_difftime(int64_t end, int64_t start)
     return (double)(end - start);
 }
 
+/* Sleeps unless a signal handler interrupts it. Returns the milliseconds left, 0 when the sleep ran its course. */
+static DWORD sleep_until_interrupted(DWORD milliseconds)
+{
+    ULONGLONG start = GetTickCount64();
+    shim_block_wait(NULL, 0, milliseconds, BLOCK_NEVER_RESTART);
+    if (!shim_block_end()) {
+        return 0;
+    }
+    ULONGLONG used = GetTickCount64() - start;
+    return used >= milliseconds ? 0 : (DWORD)(milliseconds - used);
+}
+
 LIBC_FN int sysv_nanosleep(const int64_t *request, int64_t *remaining)
 {
     if (request[0] < 0 || request[1] < 0 || request[1] >= NANOSECONDS_PER_SECOND) {
         return shim_fail(LINUX_EINVAL);
     }
     uint64_t milliseconds = (uint64_t)request[0] * 1000 + (uint64_t)(request[1] + 999999) / 1000000;
-    Sleep(milliseconds > 0xFFFFFFFEu ? 0xFFFFFFFEu : (DWORD)milliseconds);
+    DWORD left = sleep_until_interrupted(milliseconds > 0xFFFFFFFEu ? 0xFFFFFFFEu : (DWORD)milliseconds);
     if (remaining != NULL) {
-        remaining[0] = remaining[1] = 0;
+        remaining[0] = left / 1000;
+        remaining[1] = (int64_t)(left % 1000) * 1000000;
     }
-    return 0;
+    return left == 0 ? 0 : shim_fail(LINUX_EINTR);
 }
 
+/* Returns the whole seconds not slept when a handler interrupted the sleep. */
 LIBC_FN unsigned sysv_sleep(unsigned seconds)
 {
-    Sleep(seconds * 1000u);
-    return 0;
+    DWORD left = sleep_until_interrupted(seconds * 1000u);
+    return (left + 999) / 1000;
 }
 
 LIBC_FN int sysv_usleep(unsigned microseconds)
 {
-    Sleep((microseconds + 999) / 1000);
-    return 0;
+    return sleep_until_interrupted((microseconds + 999) / 1000) == 0 ? 0 : shim_fail(LINUX_EINTR);
 }
 
 /* Days since 1970-01-01 for a proleptic Gregorian date (Howard Hinnant's algorithm). */

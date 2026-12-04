@@ -2,7 +2,7 @@
  * File: shim/poll.c
  * Purpose: poll, ppoll, select and pselect6 over files, pipes, consoles and eventfds
  * Author: Akilesh
- * Date: 2026-12-01
+ * Date: 2026-12-04
  *
  * Readiness is computed per descriptor kind. Descriptors with a Win32 event (eventfds) are waited on with
  * WaitForMultipleObjects; pipes and consoles have no such event, so while any of them is being polled the
@@ -10,6 +10,7 @@
  */
 
 #include "sock.h"
+#include "signal_block.h"
 
 #define LINUX_POLLIN 0x001
 #define LINUX_POLLOUT 0x004
@@ -147,7 +148,7 @@ static DWORD collect_handles(const ShimPollFd *fds, uint64_t count, HANDLE *hand
     *is_polled = 0;
     for (uint64_t i = 0; i < count; i++) {
         HANDLE handle = fds[i].fd >= 0 ? shim_fd_wait_handle(fds[i].fd) : NULL;
-        if (handle != NULL && used < MAXIMUM_WAIT_OBJECTS) {
+        if (handle != NULL && used < MAXIMUM_WAIT_OBJECTS - 1) {
             handles[used++] = handle;
         } else if (fds[i].fd >= 0) {
             *is_polled = 1;
@@ -175,7 +176,7 @@ static int polls_message_source(const ShimPollFd *fds, uint64_t count)
     return 0;
 }
 
-int64_t shim_poll(ShimPollFd *fds, uint64_t count, int64_t timeout_ms)
+static int64_t poll_loop(ShimPollFd *fds, uint64_t count, int64_t timeout_ms)
 {
     int has_messages = polls_message_source(fds, count);
     ULONGLONG start = GetTickCount64();
@@ -195,16 +196,35 @@ int64_t shim_poll(ShimPollFd *fds, uint64_t count, int64_t timeout_ms)
         if (is_polled && slice > POLL_SLICE_MS) {
             slice = POLL_SLICE_MS;
         }
-        if (has_messages) {
-            MsgWaitForMultipleObjects(used, handles, FALSE, slice, QS_ALLINPUT);
-        } else if (used > 0) {
-            WaitForMultipleObjects(used, handles, FALSE, slice);
-        } else if (slice != INFINITE) {
-            Sleep(slice);
-        } else {
+        if (used == 0 && !has_messages && slice == INFINITE) {
             return shim_fail(LINUX_EINVAL); /* nothing can ever become ready */
         }
+        HANDLE interrupt = shim_block_event();
+        DWORD waited = interrupt != NULL ? used + 1 : used;
+        if (interrupt != NULL) {
+            handles[used] = interrupt;
+        }
+        if (has_messages) {
+            MsgWaitForMultipleObjects(waited, handles, FALSE, slice, QS_ALLINPUT);
+        } else if (waited > 0) {
+            WaitForMultipleObjects(waited, handles, FALSE, slice);
+        } else {
+            Sleep(slice);
+        }
+        if (shim_block_is_interrupted()) {
+            int ready = scan(fds, count);
+            return ready > 0 ? ready : shim_fail(LINUX_EINTR);
+        }
     }
+}
+
+/* A signal handler that runs while poll waits makes it fail with EINTR, as on Linux. */
+int64_t shim_poll(ShimPollFd *fds, uint64_t count, int64_t timeout_ms)
+{
+    shim_block_begin(BLOCK_NEVER_RESTART);
+    int64_t result = poll_loop(fds, count, timeout_ms);
+    shim_block_end();
+    return result;
 }
 
 LIBC_FN int sysv_poll(ShimPollFd *fds, uint64_t count, int timeout_ms)

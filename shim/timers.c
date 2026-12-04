@@ -148,7 +148,10 @@ LIBC_FN int sysv_clock_nanosleep(int clock, int flags, const int64_t *request, i
         relative[0] = seconds;
         relative[1] = nanoseconds;
     }
-    return sysv_nanosleep(relative, (flags & TIMER_ABSOLUTE) ? NULL : remaining) == 0 ? 0 : LINUX_EINVAL;
+    if (sysv_nanosleep(relative, (flags & TIMER_ABSOLUTE) ? NULL : remaining) == 0) {
+        return 0;
+    }
+    return *shim_errno_ptr();
 }
 
 /* An unprivileged process may not set a clock. */

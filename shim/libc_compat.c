@@ -5,7 +5,7 @@
  *          gnu_get_libc_version, thread stack queries, lutimes, glob_pattern_p, getpass, innetgr, fallocate and the _chk forms of pread,
  *          wcrtomb, wcstombs and wctomb
  * Author: Akilesh
- * Date: 2026-11-24
+ * Date: 2026-12-04
  *
  * Each one is what glibc does, or the honest answer when Windows has no equivalent (fallocate, getpass, innetgr).
  */
@@ -118,14 +118,6 @@ LIBC_FN int sysv_sigaltstack(const SignalStack *wanted, SignalStack *previous)
         previous->flags = SIGNAL_STACK_DISABLED;
     }
     return 0;
-}
-
-/* sigwait(3) would block until a signal the shim never delivers asynchronously. */
-LIBC_FN int sysv_sigwait(const void *set, int *signal_number)
-{
-    (void)set;
-    (void)signal_number;
-    return LINUX_EINVAL;
 }
 
 LIBC_FN int sysv_setpgid(int pid, int group)

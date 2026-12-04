@@ -15,7 +15,9 @@
 #include <string.h>
 
 #include "fork.h"
+#include "signal_block.h"
 #include "signal_mailbox.h"
+#include "signal_mask.h"
 #include "threads.h"
 
 #define MAX_MAILBOXES 64
@@ -137,6 +139,8 @@ void shim_mailbox_after_fork_parent(int child_pid)
 
 void shim_mailbox_enter_child(void)
 {
+    shim_block_init_main_thread();
+    shim_mask_reset_after_fork();
     InitializeSRWLock(&g_mailbox_lock);
     memset(g_children, 0, sizeof(g_children));
     int is_ready = g_staged.is_ready;
