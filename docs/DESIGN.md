@@ -2,7 +2,7 @@
   File: docs/DESIGN.md
   Purpose: Technical design for the Crossport ELF-to-PE static translator
   Author: Akilesh
-  Date: 2026-12-01
+  Date: 2026-12-04
 -->
 
 # Crossport Design
@@ -185,6 +185,19 @@ everywhere (1000) and the peer's pid when `SIO_AF_UNIX_GETPEERPID` exists. `unix
   directory by opening `/` and then one name at a time. `/` is the current drive's root here, so a drive name below a
   drive root now names that drive, and `O_DIRECTORY` on a name that is not a directory fails with `ENOTDIR` (it
   opened the file). `path_walk` tests both.
+  **Quad precision and the programs that need it (0.7.29).** `ffmpeg` imports 38 functions that glibc names with an
+  `f128` suffix (`sinf128`, `fmodf128`, `cabsf128`) and `cabsl`, `cexpl`, `csqrtl` and their relatives. A `_Float128` is
+  passed in an SSE register under the System V convention, so the compiler does the passing for a shim function;
+  mingw has no quad math, so the transcendental functions run in `long double` (64 bits of mantissa) and are widened.
+  The rounding functions (`truncf128`, `floorf128`, `ceilf128`, `roundf128`, `rintf128`) work on the quad bits and are
+  exact. A quad complex value travels in memory both ways, which is how a struct of two quads is passed, so the shim
+  declares it as that struct (mingw has no `_Complex __float128`). Limit: apart from the rounding functions, results are
+  correct to 64 bits, not 113 (`float128_math.c`, `float128_math`). **The program's own name as a path (0.7.29).** `argv[0]` is
+  rewritten without `.exe`, so it named no file, and `cmake` finds its data directory by testing that path. The absolute
+  `argv[0]` now maps to the executable (`self_path`). `cmake` also wants to be started from a directory named `bin`
+  with `share/cmake-3.28` beside it, so the sweep lays its bundle out that way. **CPU affinity (0.7.29).**
+  `sched_getaffinity` and `sched_setaffinity`, and the same two raw system calls (which `libnuma` makes, and which
+  return the byte count), read and set the Windows process mask, the first 64 processors (`sched_affinity`).
 - **File mappings.** `mmap` supports files (shared and private views, offsets that are not a multiple of
   Windows' 64 KiB granularity, `msync`, `mprotect`) and anonymous memory (`mremap`, `MADV_DONTNEED`).
   Unmapping part of a file view is accepted but does nothing. `mmap_files` tests it.

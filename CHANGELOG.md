@@ -7,6 +7,14 @@ bumped in the same commit as the change. Releases are tagged by the maintainer, 
 
 ## Unreleased
 
+## 0.7.29
+
+- Quad-precision math: the 38 `f128` functions `ffmpeg` imports and their relatives (`shim/float128_math.c`), and `cabsl`, `cexpl`, `clogl`, `csinl`, `ccosl`, `csqrtl`, `cpowl` (`shim/complex_math.c`). The rounding functions are exact in quad precision; the others are computed in `long double`, so they are correct to 64 bits. A quad complex value is passed in memory, as a struct of two quads. The corpus case `float128_math` matches Linux, including the complex calls.
+- `sched_getaffinity` and `sched_setaffinity`, and the two raw system calls `libnuma` makes (they return the byte count). They read and set the Windows process mask for the first 64 processors, and refuse a size that is not a multiple of eight bytes or an empty set, as the kernel does. They replace stubs; `ffmpeg` no longer prints the `libnuma` warning. The corpus case `sched_affinity` covers them.
+- A program can open the path it was started by. `argv[0]` has no `.exe`, so it named no file and `cmake` could not find its data directory from it; the absolute `argv[0]` now maps to the executable. The corpus case `self_path` covers `stat`, `access`, `realpath` and `open` on it.
+- Application sweep: all 169 invocations over 133 programs match Linux (164 before). `ffmpeg` translates and matches in both invocations. The sweep now stages ImageMagick's coders and configuration, so `convert xc:red` works, and lays `cmake` out as `<prefix>/bin` with `share/cmake-3.28` beside it, which is where `cmake` looks.
+- `tools/gen-shim-def.py` exports the `QUAD1` and `QUAD2` macro families.
+
 ## 0.7.28
 
 - Signals between a process and the processes it forked: `kill` delivers to the target's handler, to nothing when the signal is ignored, or to the default action, instead of ending the target with `TerminateProcess`. A pipe per forking process carries the signal numbers and a thread in the target runs the action (`shim/signal_mailbox.c`, design in `docs/DESIGN.md`). Parent to child and child to parent work; `SIGKILL` and processes outside the family are still ended. `waitpid` reports a child that exited with the default action of a signal the parent sent as killed by it. The corpus case `fork_signals` covers handlers, `SIG_IGN`, default actions, child to parent, a reaped child and `rsync`'s pattern.

@@ -16,6 +16,12 @@ export interface Update {
 
 export const UPDATES: readonly Update[] = [
   {
+    version: "0.7.29",
+    title: "ffmpeg runs: quad-precision math, CPU affinity and the program's own path",
+    summary:
+      "The _Float128 math functions and the long double complex functions exist, sched_getaffinity works, and a program can open the path it was started by, which cmake uses to find its data. All 169 invocations in the application sweep now match Linux.",
+  },
+  {
     version: "0.7.28",
     title: "Signals between a process and its forked children",
     summary:
