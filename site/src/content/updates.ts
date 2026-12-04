@@ -16,6 +16,12 @@ export interface Update {
 
 export const UPDATES: readonly Update[] = [
   {
+    version: "0.7.28",
+    title: "Signals between a process and its forked children",
+    summary:
+      "kill now runs the target's handler, ignores the signal, or applies its default action, instead of ending the process. rsync's local copy matches Linux and exits 0. Forked children draw random bytes from a generator seeded by their parent, because Windows ends a clone of a clone that calls its own.",
+  },
+  {
     version: "0.7.27",
     title: "Graphviz dot translates",
     summary:
