@@ -139,13 +139,13 @@ matching Linux. Text clipboard bridged with Windows, and a real SDL2 program (SD
   report.
 - **Corpus growth:** many more real AppImages, including audio, networking and database apps, each
   with a differential or smoke test and the pass-rate ratchet.
-- **Status (2026-12-04, version 0.7.30):** fuzzing runs in CI (a smoke run per pull request and a long scheduled run), and the
+- **Status (2026-12-04, version 0.7.31):** fuzzing runs in CI (a smoke run per pull request and a long scheduled run), and the
   corpus grows through compatibility surveys and application sweeps rather than AppImages alone. Of Ubuntu's 488 dynamically linked
   `/usr/bin` programs, 439 translate (90%) and 372 match Linux's `--version` output (76%). The latest application sweep gives all 169 selected invocations
   over 133 programs matching Linux (a workload-level result; the survey and sweep drove development, so neither is an unbiased estimate),
   `ffmpeg` and `cmake` among them. Added since 0.7.23: `fork` as a copy-on-write process clone (DESIGN), POSIX timers, run-time
   module loading, overlapping thread-local groups, `_rtld_global_ro` (`dot`), about 160 X11 client stubs and complex math. Known gaps:
-  asynchronous signals such as Ctrl-C (signals between a process and its forked children, signal masks and `EINTR` work since 0.7.30), the rest of the X11 client library, and only the forking thread in a `fork` child. Still to do: the performance report, mapping crash addresses to original ELF functions,
+  `SIGSEGV` and `SIGPIPE` as signals (signals between processes, masks, `EINTR` and Ctrl-C work since 0.7.31), the rest of the X11 client library, and only the forking thread in a `fork` child. Still to do: the performance report, mapping crash addresses to original ELF functions,
   and the 50-AppImage ratchet.
 - **Exit criterion:** the pass-rate ratchet covers 50 or more AppImages, a fuzzing run of 24 hours finds
   no crash in the translator, and the performance report is published.

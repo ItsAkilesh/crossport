@@ -188,6 +188,14 @@ everywhere (1000) and the peer's pid when `SIO_AF_UNIX_GETPEERPID` exists. `unix
   Limits: only the main thread is interrupted (a blocking call in another thread is not), a socket read or write is not interrupted, a signal
   between the end of a handler and the next blocking call is lost to `EINTR` as on Linux, and signals sent to another thread with `pthread_kill` are
   not directed. `signal_masks` tests all of this.
+  **Ctrl-C and the other console signals (0.7.31).** The shim registers a console control handler (`signal_console.c`). Windows
+  calls it on a thread of its own that has none of the state translated code expects, so it only decides: Ctrl-C is `SIGINT`,
+  Ctrl-Break `SIGQUIT`, closing the window `SIGHUP`, logoff and shutdown `SIGTERM`. A signal with the default action ends the process
+  at once with 128 plus the number (130 for Ctrl-C, what a shell reports), an ignored one is swallowed, and one with a handler is passed
+  to a thread the shim makes, which runs the handler like any signal from outside, so the masks and `EINTR` above apply. A blocking
+  `read` of a terminal or pipe is cancelled and fails with `EINTR`. A program that turns off `ISIG` still gets the signal: terminal modes
+  (`termios`) are not implemented. A press of Ctrl-C needs a console, so `tools/ctrlc_check.py` starts `ctrl_c` in a console of its own
+  and types Ctrl-C for the handler, ignore, default and read cases; the corpus runner has no console and runs the program without one.
   `fork_signals` tests handlers, `SIG_IGN`, the default action, child to parent, a reaped child and the `rsync` pattern.
   **Random bytes in a clone (0.7.28).** `BCryptGenRandom` terminates a process that is a clone of a clone (exit code 10,
   no message; found when `rsync`'s receiver, a grandchild, opened `/dev/urandom` for a temporary name), and

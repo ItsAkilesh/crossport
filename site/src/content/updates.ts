@@ -16,6 +16,12 @@ export interface Update {
 
 export const UPDATES: readonly Update[] = [
   {
+    version: "0.7.31",
+    title: "Ctrl-C reaches the program",
+    summary:
+      "Ctrl-C, Ctrl-Break, closing the console and shutdown arrive as SIGINT, SIGQUIT, SIGHUP and SIGTERM. A program with a handler runs it, an ignoring one carries on, and one with the default action ends with status 130, as a shell reports.",
+  },
+  {
     version: "0.7.30",
     title: "Signal masks and interrupted calls",
     summary:

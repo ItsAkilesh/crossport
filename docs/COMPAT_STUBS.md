@@ -43,7 +43,7 @@ empty result without their effect.
 
 `kill(pid, sig)` reaches a process only if it is this process, a child it forked or the parent that forked it (a mailbox pipe carries the signal,
 see `docs/DESIGN.md`, "Signals between processes"). The target's handler runs, the signal is ignored, or the default action ends it. `kill` to any other
-process, and `SIGKILL`, end the target with `TerminateProcess`. Signals that nothing sends (Ctrl-C, `SIGSEGV`, `SIGPIPE`) are not delivered.
+process, and `SIGKILL`, end the target with `TerminateProcess`. Ctrl-C, Ctrl-Break, closing the console window, logoff and shutdown are delivered as `SIGINT`, `SIGQUIT`, `SIGHUP` and `SIGTERM`. Signals that nothing sends (`SIGSEGV`, `SIGPIPE`) are not delivered.
 
 ## Why most are left as they are
 

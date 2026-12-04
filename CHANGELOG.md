@@ -7,6 +7,11 @@ bumped in the same commit as the change. Releases are tagged by the maintainer, 
 
 ## Unreleased
 
+## 0.7.31
+
+- Ctrl-C and the other console signals are delivered (`shim/signal_console.c`): Ctrl-C as `SIGINT`, Ctrl-Break as `SIGQUIT`, closing the console window as `SIGHUP`, logoff and shutdown as `SIGTERM`. The default action ends the process with 128 plus the number (130 for Ctrl-C) instead of Windows' `0xC000013A`; an ignored signal is swallowed; a handler runs on a thread the shim makes and interrupts a blocking `sleep`, `poll` or `read` like any other signal from outside. `tools/ctrlc_check.py` starts the corpus case `ctrl_c` in a console of its own and types Ctrl-C for four cases (handler, ignore, default, a blocked read), and all four pass. The corpus runner has no console, so there the case only checks that the program runs.
+- Known: `SIGSEGV` and `SIGPIPE` are not raised as signals, terminal modes (`termios`, `ISIG`) are not implemented, and only the main thread is interrupted.
+
 ## 0.7.30
 
 - Signal masks: `sigprocmask`, `pthread_sigmask` and `sigsetmask` block signals, a blocked signal is pending until released (`sigpending`), and its handler runs inside the call that releases it. `sigaction` keeps its flags and mask: the action's mask and the signal itself are held back while the handler runs (`SA_NODEFER` lifts the second), and `SA_RESETHAND` restores the default. `sigsuspend`, `pause`, `sigwait`, `sigwaitinfo` and `sigtimedwait` work (`shim/signal_mask.c`). They replace stubs that accepted a mask and did nothing.

@@ -21,7 +21,7 @@
 > only affordable way to be everywhere at once. So let us make the other way affordable: build it
 > once, run it natively on every desktop, and keep the browser for browsing.
 >
-> <sub>Crossport is a working name and the project is at an early stage (version 0.7.30). It translates real command-line
+> <sub>Crossport is a working name and the project is at an early stage (version 0.7.31). It translates real command-line
 > AppImages and stock Linux programs, and runs SDL2, Vulkan, OpenGL and EGL programs, a Qt application and a GTK application.
 > A Windows installer and an AppImage launcher exist and a tagged release publishes them, but no release has been cut yet: see [Install Crossport with the installer](#install-crossport-with-the-installer) to build one, or [Use Crossport on Windows](#use-crossport-on-windows) for the command line.</sub>
 
@@ -178,7 +178,7 @@ What runs today:
 - Stock Linux programs run translated: GNU coreutils, grep, sed, find, tar, bash, dash, zsh, make, perl, git and
   openssl, among others. The shim has a POSIX and GNU regex engine, local time zones with daylight saving, long
   double math, wide-string conversions, the `fts` directory walk and barriers, POSIX timers, complex math, run-time module loading (Ruby loads its C extensions) and `fork`, which is a
-  copy-on-write process clone (0.7.18 to 0.7.30). `fish` and Graphviz `dot` translate.
+  copy-on-write process clone (0.7.18 to 0.7.31). `fish` and Graphviz `dot` translate.
 
 **Compatibility survey (development corpus).** Of the 488 dynamically linked programs in Ubuntu's `/usr/bin`, 439 (90%) translate and
 372 (76%) match Linux's `--version` output (33 more differ only in how the program name is shown, 28 differ in behaviour). We used this survey
@@ -196,7 +196,7 @@ gnuplot, archive and terminal tools) gives all 169 selected invocations over 133
 compatibility rate; the sweep drove development). `ffmpeg` runs since 0.7.29, which added quad-precision math, CPU affinity and the program
 name as a path. About 160 X11 client
 functions are stubbed as "not available" so `convert`, `gnuplot` and `ffmpeg`-class programs can start. Known gaps:
-asynchronous signals, the rest of the X11 client library, and only the forking thread exists in a
+`SIGSEGV` and `SIGPIPE` as signals, the rest of the X11 client library, and only the forking thread exists in a
 `fork` child.
 
 What is not done: sound, D-Bus dialogs and the clipboard for toolkit applications, and the first signed
