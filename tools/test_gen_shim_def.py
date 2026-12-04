@@ -1,7 +1,7 @@
 # File: tools/test_gen_shim_def.py
 # Purpose: Unit tests for the shim export-list generator: LIBC_FN functions, data, macro-defined functions and aliases
 # Author: Akilesh
-# Date: 2026-11-24
+# Date: 2026-12-04
 
 import importlib.util
 import tempfile
@@ -33,6 +33,10 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(
             functions, {"sqrt", "pow", "sqrtf", "isalpha", "iswalpha", "mount", "sync", "fmemopen"}
         )
+
+    def test_quad_precision_macros_export_their_first_argument(self):
+        functions, _ = gen.scan("QUAD1(sinf128, sinl) QUAD2(powf128, powl)")
+        self.assertEqual(functions, {"sinf128", "powf128"})
 
     def test_the_macro_parameter_name_is_not_a_function(self):
         functions, _ = gen.scan("#define STUB_FAIL(name) LIBC_FN int sysv_##name(void)\n#define MATH1(name) x\n")

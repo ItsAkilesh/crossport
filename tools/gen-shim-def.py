@@ -2,13 +2,13 @@
 # File: tools/gen-shim-def.py
 # Purpose: Generate the shim DLL's .def file: every LIBC_FN function is exported as its real name, every LIBC_DATA symbol too
 # Author: Akilesh
-# Date: 2026-11-24
+# Date: 2026-12-04
 #
 # Usage: gen-shim-def.py <output.def> <dir>...  (each directory is scanned recursively for *.c)
 #
 # A function written `LIBC_FN type sysv_name(...)` is exported as `name`; data declared
 # `LIBC_DATA(type, name)` is exported as `name` (DATA). math.c defines many functions through the
-# MATH1/MATH2/MATHF1/MATHF2(name), NARROW(name, kind), WIDE(name, kind) and STUB_FAIL/STUB_NULL/STUB_ZERO(name) macros, which are listed here by scanning their
+# MATH1/MATH2/MATHF1/MATHF2(name), QUAD1/QUAD2(name, function), NARROW(name, kind), WIDE(name, kind) and STUB_FAIL/STUB_NULL/STUB_ZERO(name) macros, which are listed here by scanning their
 # invocations.
 
 import re
@@ -17,7 +17,7 @@ from pathlib import Path
 
 FUNCTION = re.compile(r"^LIBC_FN\b[^;{(]*?\bsysv_(\w+)\s*\(", re.MULTILINE)
 DATA = re.compile(r"^LIBC_DATA\([^,]+,\s*(\w+)(?:\[\w*\])?\)", re.MULTILINE)
-MACRO_FUNCTION = re.compile(r"\b(?:MATHF?[12]\((\w+)\)|(?:NARROW|WIDE)\((\w+),|STUB_(?:FAIL|NULL|ZERO)\((\w+)\))")
+MACRO_FUNCTION = re.compile(r"\b(?:MATHF?[12]\((\w+)\)|QUAD[12]\((\w+),|(?:NARROW|WIDE)\((\w+),|STUB_(?:FAIL|NULL|ZERO)\((\w+)\))")
 MACRO_PARAMETER = "name"
 # Data symbols the C library also exports under other names.
 DATA_ALIASES = {"environ": ["__environ", "_environ"]}
