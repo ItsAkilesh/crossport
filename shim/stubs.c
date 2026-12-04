@@ -2,7 +2,7 @@
  * File: shim/stubs.c
  * Purpose: Linux entry points with no Windows counterpart, answered honestly: ENOSYS, "nothing there", or a harmless success
  * Author: Akilesh
- * Date: 2026-12-01
+ * Date: 2026-12-04
  *
  * Programs name these functions even when they never need them, or they ask and fall back when told no. A
  * missing symbol would stop the translation, so each is present. The groups:
@@ -84,7 +84,6 @@ STUB_FAIL(setcontext)
 STUB_FAIL(recvmmsg)
 STUB_FAIL(sendmmsg)
 STUB_FAIL(pthread_cancel)
-STUB_FAIL(sched_getaffinity)
 STUB_FAIL(setgid)
 STUB_FAIL(setgroups)
 STUB_FAIL(parse_printf_format)
@@ -239,7 +238,6 @@ STUB_ZERO(setnetent)
 STUB_ZERO(setprotoent)
 STUB_ZERO(backtrace_symbols_fd)
 STUB_ZERO(sched_getscheduler)
-STUB_ZERO(sched_setaffinity)
 STUB_FAIL(mkfifo)
 STUB_FAIL(openpty)
 STUB_NULL(eglCreatePixmapSurface)

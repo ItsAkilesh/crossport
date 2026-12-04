@@ -2,18 +2,20 @@
  * File: shim/sysmisc.c
  * Purpose: syscall(), processor counts, floating-point rounding mode, long double scaling and wide-character stdio
  * Author: Akilesh
- * Date: 2026-10-29
+ * Date: 2026-12-04
  */
 
 #include <float.h>
 #include <math.h>
 #include <string.h>
 
+#include "affinity.h"
 #include "libc_abi.h"
 
 /* Linux x86-64 system call numbers the shim answers. */
 enum {
-    SYS_READ = 0, SYS_WRITE = 1, SYS_SCHED_YIELD = 24, SYS_GETPID = 39, SYS_GETTID = 186, SYS_CLOCK_GETTIME = 228,
+    SYS_READ = 0, SYS_WRITE = 1, SYS_SCHED_YIELD = 24, SYS_GETPID = 39, SYS_SCHED_SETAFFINITY = 203, SYS_SCHED_GETAFFINITY = 204, SYS_GETTID = 186,
+    SYS_CLOCK_GETTIME = 228,
     SYS_GETRANDOM = 318
 };
 
@@ -57,6 +59,10 @@ LIBC_FN int64_t sysv_syscall(int64_t number, int64_t first, int64_t second, int6
         return (int64_t)GetCurrentThreadId();
     case SYS_CLOCK_GETTIME:
         return sysv_clock_gettime((int)first, (void *)second);
+    case SYS_SCHED_GETAFFINITY:
+        return shim_affinity_get((int)first, (size_t)second, (void *)third);
+    case SYS_SCHED_SETAFFINITY:
+        return shim_affinity_set((int)first, (size_t)second, (const void *)third);
     case SYS_GETRANDOM:
         return sysv_getrandom((void *)first, (size_t)second, (unsigned)third);
     default:
