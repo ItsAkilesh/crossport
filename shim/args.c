@@ -2,10 +2,10 @@
  * File: shim/args.c
  * Purpose: Builds the initial stack block a Linux process starts with: argc, argv, envp and the auxiliary vector
  * Author: Akilesh
- * Date: 2026-12-01
+ * Date: 2026-12-04
  *
  * The command line is split the way Windows programs expect (CommandLineToArgvW) and converted to UTF-8.
- * argv[0] is rewritten to a Linux-style path (forward slashes, no ".exe").
+ * argv[0] is rewritten to a Linux-style path (forward slashes, no ".exe"); args_program_path keeps it so that path.c can still open it.
  * The strings live on the heap for the rest of the process; the block itself is a template for the stack.
  */
 
@@ -45,6 +45,13 @@ static void normalize_program_path(char *path)
     }
 }
 
+static const char *g_program_path;
+
+const char *args_program_path(void)
+{
+    return g_program_path;
+}
+
 static size_t environment_count(void)
 {
     size_t count = 0;
@@ -72,6 +79,7 @@ uint64_t *args_build_stack(size_t *slot_count)
         block[1 + i] = (uint64_t)(uintptr_t)utf8_copy(wide[i]);
     }
     normalize_program_path((char *)(uintptr_t)block[1]);
+    g_program_path = (const char *)(uintptr_t)block[1];
     for (size_t i = 0; i < env_count; i++) {
         block[2 + (size_t)argc + i] = (uint64_t)(uintptr_t)crossport_data_environ[i];
     }

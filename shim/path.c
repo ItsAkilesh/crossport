@@ -2,9 +2,10 @@
  * File: shim/path.c
  * Purpose: Map Linux paths onto Windows paths: /tmp, /run, /dev/null, /proc/self/exe, drive paths, separators and the AppDir as the system root
  * Author: Akilesh
- * Date: 2026-12-01
+ * Date: 2026-12-04
  */
 
+#include "args.h"
 #include "fd.h"
 #include "fork.h"
 #include "libc_abi.h"
@@ -51,6 +52,15 @@ static int map_under_temp(const char *tail, const wchar_t *subdirectory, wchar_t
     return 0;
 }
 
+/* argv[0] has no ".exe" and so names no file. A program that looks itself up by it (cmake finds its data from the path it was started by)
+ * must reach the executable, so the absolute name it was given maps to the real file. A relative argv[0] is left alone: it could name anything. */
+static int is_program_path(const char *path)
+{
+    const char *program = args_program_path();
+    int has_drive_letter = ((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) && path[1] == ':';
+    return program != NULL && (path[0] == '/' || has_drive_letter) && strcmp(path, program) == 0;
+}
+
 /* Replaces the leading virtual directory with its real Windows location. */
 static int map_virtual(const char *path, wchar_t *out, size_t out_count)
 {
@@ -61,6 +71,9 @@ static int map_virtual(const char *path, wchar_t *out, size_t out_count)
         return lstrcpynW(out, L"CONIN$", (int)out_count) != NULL ? 0 : shim_fail(LINUX_ENAMETOOLONG);
     }
     if (strcmp(path, "/proc/self/exe") == 0) {
+        return GetModuleFileNameW(NULL, out, (DWORD)out_count) > 0 ? 0 : shim_fail(LINUX_ENOENT);
+    }
+    if (is_program_path(path)) {
         return GetModuleFileNameW(NULL, out, (DWORD)out_count) > 0 ? 0 : shim_fail(LINUX_ENOENT);
     }
     if (has_prefix(path, "/tmp")) {

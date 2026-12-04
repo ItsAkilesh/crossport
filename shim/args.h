@@ -2,7 +2,7 @@
  * File: shim/args.h
  * Purpose: Declares the builder of the process's initial stack block
  * Author: Akilesh
- * Date: 2026-10-28
+ * Date: 2026-12-04
  */
 
 #ifndef CROSSPORT_ARGS_H
@@ -17,5 +17,8 @@
  * env_init() first.
  */
 uint64_t *args_build_stack(size_t *slot_count);
+
+/* argv[0] as the program sees it (forward slashes, no ".exe"), or NULL before the stack is built. */
+const char *args_program_path(void);
 
 #endif
