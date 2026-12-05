@@ -21,7 +21,8 @@ const RVA_BIAS_EXE: &[u8] = include_bytes!("fixtures/fuzz/rva_bias_overflow_exe.
 const RVA_BIAS_LIB: &[u8] = include_bytes!("fixtures/fuzz/rva_bias_overflow_lib.elf");
 const NON_UTF8_NAME: &[u8] = include_bytes!("fixtures/fuzz/non_utf8_name.squashfs");
 const ZERO_FILL_OOM: &[u8] = include_bytes!("fixtures/fuzz/zero_fill_oom.elf");
-const CODE_RANGE_BEYOND_SEGMENT: &[u8] = include_bytes!("fixtures/fuzz/code_range_beyond_segment.elf");
+const CODE_RANGE_BEYOND_SEGMENT: &[u8] =
+    include_bytes!("fixtures/fuzz/code_range_beyond_segment.elf");
 const SLOW_INPUT_LIMIT: Duration = Duration::from_secs(10);
 const RUNTIME_BYTES: usize = 64;
 const SECTION_TABLE_FIELD_AT: usize = 40;
