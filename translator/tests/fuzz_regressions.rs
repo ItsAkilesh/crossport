@@ -1,11 +1,12 @@
 // File: translator/tests/fuzz_regressions.rs
 // Purpose: Inputs the fuzzers found that once made the translator panic; each must now end in an error or success
 // Author: Akilesh
-// Date: 2026-11-29
+// Date: 2026-12-04
 
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use crossport_translator::appimage::{unpack, Limits};
 use crossport_translator::error::TranslateError;
@@ -20,6 +21,8 @@ const RVA_BIAS_EXE: &[u8] = include_bytes!("fixtures/fuzz/rva_bias_overflow_exe.
 const RVA_BIAS_LIB: &[u8] = include_bytes!("fixtures/fuzz/rva_bias_overflow_lib.elf");
 const NON_UTF8_NAME: &[u8] = include_bytes!("fixtures/fuzz/non_utf8_name.squashfs");
 const ZERO_FILL_OOM: &[u8] = include_bytes!("fixtures/fuzz/zero_fill_oom.elf");
+const CODE_RANGE_BEYOND_SEGMENT: &[u8] = include_bytes!("fixtures/fuzz/code_range_beyond_segment.elf");
+const SLOW_INPUT_LIMIT: Duration = Duration::from_secs(10);
 const RUNTIME_BYTES: usize = 64;
 const SECTION_TABLE_FIELD_AT: usize = 40;
 const APPIMAGE_MARKER_AT: usize = 8;
@@ -108,4 +111,14 @@ fn an_entry_name_that_is_not_utf8_does_not_panic_the_unpacker() {
     fs::write(&file, image).expect("writes the image");
     let _ = unpack(&file, &work.join("out"), &Limits::default());
     let _ = fs::remove_dir_all(&work);
+}
+
+/// An unwind entry that claims far more bytes than the executable segment holds made the rewrite pass decode
+/// millions of padding instructions (4 seconds in a release build, past the fuzzer's timeout). Ranges are now
+/// clipped to the segment, so the input ends quickly.
+#[test]
+fn a_code_range_larger_than_its_segment_is_not_decoded_past_the_segment() {
+    let started = Instant::now();
+    let _ = translate_hostile(CODE_RANGE_BEYOND_SEGMENT);
+    assert!(started.elapsed() < SLOW_INPUT_LIMIT);
 }

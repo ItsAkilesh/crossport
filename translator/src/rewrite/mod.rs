@@ -1,7 +1,7 @@
 // File: translator/src/rewrite/mod.rs
 // Purpose: Rewrite FS-relative instructions, which Windows cannot run, into canary reads and thread-pointer stubs
 // Author: Akilesh
-// Date: 2026-11-05
+// Date: 2026-12-04
 
 mod scan;
 mod stub;
@@ -238,6 +238,17 @@ mod tests {
         let at = (RVA_BIAS + start) as usize;
         image.resize(at + code.len() + 16, 0);
         image[at..at + code.len()].copy_from_slice(code);
+        info.segments.push(crate::elf_model::LoadSegment {
+            vaddr: start,
+            file_offset: 0,
+            file_size: code.len() as u64 + 16,
+            mem_size: code.len() as u64 + 16,
+            flags: crate::elf_model::SegmentFlags {
+                is_readable: true,
+                is_writable: false,
+                is_executable: true,
+            },
+        });
         info.code_ranges = vec![crate::elf_model::CodeRange {
             start,
             len: code.len() as u64,

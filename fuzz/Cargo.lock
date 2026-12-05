@@ -68,7 +68,7 @@ dependencies = [
 
 [[package]]
 name = "crossport-translator"
-version = "0.7.6"
+version = "0.7.31"
 dependencies = [
  "backhand",
  "iced-x86",

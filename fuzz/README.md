@@ -29,6 +29,13 @@ cargo run --release --bin driver -- translate_exe --seconds 60
 A failing input is saved under `artifacts/<target>/`. Reproduce it by copying it to `corpus/<target>/`, or by
 calling the target function from a test.
 
+To time one saved input (a CI timeout, say) without libFuzzer, replay it with the target name and an absolute path:
+
+```bash
+cd fuzz
+cargo run --release --example replay -- translate_exe /path/to/crash-input
+```
+
 ## Regenerating the seeds
 
 ```bash

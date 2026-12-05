@@ -1,7 +1,7 @@
 // File: translator/src/rewrite/scan.rs
 // Purpose: Find instructions with an FS-relative memory operand inside a module's real code ranges
 // Author: Akilesh
-// Date: 2026-12-01
+// Date: 2026-12-04
 // Groups are refused where a jump from another range, a jump-table entry or an address-taken label could land inside one.
 
 use std::collections::{BTreeMap, HashSet};
@@ -310,18 +310,37 @@ fn is_usable_group(run: &[Instruction], targets: &HashSet<u64>) -> bool {
     length >= JUMP_BYTES && is_contiguous && !hides_target && is_fs_ok && run.iter().all(is_movable)
 }
 
+/// The code ranges, clipped to the file-backed part of the executable segments: an unwind entry that claims more than
+/// that (a hostile file can claim gigabytes) covers no code, and decoding it would only burn time on padding.
 fn code_ranges(info: &ElfInfo) -> Vec<CodeRange> {
-    if !info.code_ranges.is_empty() {
-        return info.code_ranges.clone();
+    let executable = || {
+        info.segments
+            .iter()
+            .filter(|segment| segment.flags.is_executable)
+    };
+    if info.code_ranges.is_empty() {
+        return executable()
+            .map(|segment| CodeRange {
+                start: segment.vaddr,
+                len: segment.file_size,
+            })
+            .collect();
     }
-    info.segments
-        .iter()
-        .filter(|segment| segment.flags.is_executable)
-        .map(|segment| CodeRange {
-            start: segment.vaddr,
-            len: segment.file_size,
-        })
-        .collect()
+    let mut clipped = Vec::new();
+    for range in &info.code_ranges {
+        let range_end = range.start.saturating_add(range.len);
+        for segment in executable() {
+            let start = range.start.max(segment.vaddr);
+            let end = range_end.min(segment.vaddr.saturating_add(segment.file_size));
+            if start < end {
+                clipped.push(CodeRange {
+                    start,
+                    len: end - start,
+                });
+            }
+        }
+    }
+    clipped
 }
 
 fn decode(bytes: &[u8], ip: u64) -> Vec<Instruction> {
@@ -351,8 +370,24 @@ fn uses_fs_memory(instruction: &Instruction) -> bool {
 mod tests {
     use super::*;
     use crate::analyze::analyze;
+    use crate::elf_model::{LoadSegment, SegmentFlags};
 
     const TLS_BASIC: &[u8] = include_bytes!("../../tests/fixtures/tls_basic/tls_basic");
+
+    /// Marks `[start, start + len)` as an executable segment, so code ranges placed there are not clipped away.
+    fn make_executable(info: &mut ElfInfo, start: u64, len: u64) {
+        info.segments.push(LoadSegment {
+            vaddr: start,
+            file_offset: 0,
+            file_size: len,
+            mem_size: len,
+            flags: SegmentFlags {
+                is_readable: true,
+                is_writable: false,
+                is_executable: true,
+            },
+        });
+    }
 
     fn image_of(data: &[u8], info: &ElfInfo) -> Vec<u8> {
         let end = info
@@ -404,6 +439,7 @@ mod tests {
             image.resize(image.len().max(at + 4), 0);
             image[at..at + 2].copy_from_slice(&[0x0f, 0x05]);
         }
+        make_executable(&mut info, inside, 0x200);
         info.code_ranges = vec![CodeRange {
             start: inside,
             len: 4,
@@ -419,6 +455,7 @@ mod tests {
         let at = (RVA_BIAS + start) as usize;
         image.resize(at + code.len() + 16, 0);
         image[at..at + code.len()].copy_from_slice(code);
+        make_executable(&mut info, start, code.len() as u64 + 16);
         info.code_ranges = vec![CodeRange {
             start,
             len: code.len() as u64,
@@ -565,10 +602,12 @@ mod tests {
     #[test]
     fn a_range_outside_the_image_is_an_error() {
         let mut info = analyze(TLS_BASIC).expect("parses");
+        let image = image_of(TLS_BASIC, &info);
+        make_executable(&mut info, 0x100_0000, 16);
         info.code_ranges.push(CodeRange {
             start: 0x100_0000,
             len: 16,
         });
-        assert!(find_sites(&image_of(TLS_BASIC, &info), &info).is_err());
+        assert!(find_sites(&image, &info).is_err());
     }
 }
