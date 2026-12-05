@@ -1,13 +1,15 @@
 // File: tools/difftest/src/runner.rs
 // Purpose: Run a command under controlled conditions (stdin, environment, directory, timeout) and record what it did
 // Author: Akilesh
-// Date: 2026-11-06
+// Date: 2026-12-05
 
 use std::fs::File;
 use std::io::Read;
 use std::path::PathBuf;
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::thread::{self, JoinHandle};
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::error::DifftestError;
@@ -18,6 +20,9 @@ pub const DEFAULT_TIMEOUT_SECS: u64 = 60;
 pub const DEFAULT_MAX_OUTPUT_BYTES: usize = 64 * 1024 * 1024;
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 const READ_CHUNK_BYTES: usize = 8 * 1024;
+/// How long the output readers get to see the end of the pipes once the program is gone. A descendant that
+/// outlives it and keeps the pipes open would otherwise hold the run forever.
+const DRAIN_GRACE: Duration = Duration::from_secs(5);
 /// Applied unless the caller overrides them, so locale and time zone never explain a difference.
 const DETERMINISTIC_ENV: [(&str, &str); 3] = [("LANG", "C"), ("LC_ALL", "C"), ("TZ", "UTC")];
 
@@ -49,9 +54,16 @@ impl RunSpec {
     }
 }
 
+#[derive(Default)]
 struct Captured {
     bytes: Vec<u8>,
     was_truncated: bool,
+}
+
+/// A pipe being drained on its own thread. The bytes read so far stay readable even if the end never comes.
+struct Reader {
+    captured: Arc<Mutex<Captured>>,
+    finished: Receiver<()>,
 }
 
 fn io_error(context: String, source: std::io::Error) -> DifftestError {
@@ -62,8 +74,14 @@ pub fn run(spec: &RunSpec) -> Result<RunResult, DifftestError> {
     let mut child = spawn(spec)?;
     let stdout = reader(child.stdout.take(), spec.max_output_bytes);
     let stderr = reader(child.stderr.take(), spec.max_output_bytes);
-    let (status, timed_out) = wait(&mut child, spec.timeout)?;
-    let (stdout, stderr) = (collect(stdout)?, collect(stderr)?);
+    let (status, mut timed_out) = wait(&mut child, spec.timeout)?;
+    if !drained(&[&stdout, &stderr]) {
+        // A descendant outlived the program and still holds the pipes: end it, and count the run as timed out.
+        timed_out = true;
+        kill_group(child.id());
+        drained(&[&stdout, &stderr]);
+    }
+    let (stdout, stderr) = (collect(&stdout), collect(&stderr));
     if stdout.was_truncated || stderr.was_truncated {
         return Err(DifftestError::Limit(format!(
             "output exceeded {} bytes",
@@ -115,38 +133,52 @@ fn spawn(spec: &RunSpec) -> Result<Child, DifftestError> {
 }
 
 /// Drains a pipe on its own thread so a chatty child can never block on a full pipe.
-fn reader<R: Read + Send + 'static>(pipe: Option<R>, cap: usize) -> Option<JoinHandle<Captured>> {
-    pipe.map(|mut pipe| thread::spawn(move || read_capped(&mut pipe, cap)))
+fn reader<R: Read + Send + 'static>(pipe: Option<R>, cap: usize) -> Reader {
+    let captured = Arc::new(Mutex::new(Captured::default()));
+    let (done, finished) = mpsc::channel();
+    if let Some(mut pipe) = pipe {
+        let shared = Arc::clone(&captured);
+        thread::spawn(move || {
+            read_capped(&mut pipe, cap, &shared);
+            let _ = done.send(());
+        });
+    } else {
+        let _ = done.send(());
+    }
+    Reader { captured, finished }
 }
 
-fn read_capped(pipe: &mut impl Read, cap: usize) -> Captured {
-    let mut bytes = Vec::new();
-    let mut was_truncated = false;
+fn read_capped(pipe: &mut impl Read, cap: usize, shared: &Mutex<Captured>) {
     let mut chunk = vec![0u8; READ_CHUNK_BYTES];
     while let Ok(count) = pipe.read(&mut chunk) {
         if count == 0 {
             break;
         }
-        let room = cap.saturating_sub(bytes.len());
-        bytes.extend_from_slice(&chunk[..count.min(room)]);
-        was_truncated |= count > room;
-    }
-    Captured {
-        bytes,
-        was_truncated,
+        let mut captured = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        let room = cap.saturating_sub(captured.bytes.len());
+        captured.bytes.extend_from_slice(&chunk[..count.min(room)]);
+        captured.was_truncated |= count > room;
     }
 }
 
-fn collect(handle: Option<JoinHandle<Captured>>) -> Result<Captured, DifftestError> {
-    match handle {
-        Some(handle) => handle
-            .join()
-            .map_err(|_| DifftestError::Usage("an output reader thread panicked".to_string())),
-        None => Ok(Captured {
-            bytes: Vec::new(),
-            was_truncated: false,
-        }),
-    }
+/// True when every reader saw the end of its pipe within the grace period.
+fn drained(readers: &[&Reader]) -> bool {
+    let deadline = Instant::now() + DRAIN_GRACE;
+    readers.iter().all(|reader| {
+        let left = deadline.saturating_duration_since(Instant::now());
+        !matches!(
+            reader.finished.recv_timeout(left),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        )
+    })
+}
+
+fn collect(reader: &Reader) -> Captured {
+    let mut captured = reader
+        .captured
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    std::mem::take(&mut *captured)
 }
 
 /// Ends every process of the child's group. A launcher that starts the real program as a child (JuNest does)
@@ -160,8 +192,14 @@ fn kill_group(pid: u32) {
         .status();
 }
 
-#[cfg(not(unix))]
-fn kill_group(_pid: u32) {}
+#[cfg(windows)]
+fn kill_group(pid: u32) {
+    let _ = Command::new("taskkill")
+        .args(["/PID", &pid.to_string(), "/T", "/F"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
 
 /// Waits for the child, killing it when `timeout` passes. Returns the status
 /// (absent after a kill) and whether the time limit was hit.
@@ -196,5 +234,36 @@ mod tests {
         let result = run(&spec).expect("runs");
         assert!(result.timed_out);
         assert!(started.elapsed() < Duration::from_secs(20));
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+
+    const SLOW_PING: &str = "ping -n 60 127.0.0.1 > nul";
+    const TEST_TIMEOUT_SLACK: Duration = Duration::from_secs(25);
+
+    #[test]
+    fn a_timeout_ends_the_programs_children_too() {
+        let script = format!("start /b {SLOW_PING} & {SLOW_PING}");
+        let mut spec = RunSpec::new(vec!["cmd".into(), "/c".into(), script]);
+        spec.timeout = Duration::from_secs(1);
+        let started = Instant::now();
+        let result = run(&spec).expect("runs");
+        assert!(result.timed_out);
+        assert!(started.elapsed() < TEST_TIMEOUT_SLACK);
+    }
+
+    #[test]
+    fn a_child_left_holding_the_pipes_is_ended_and_reported() {
+        let script = format!("start /b {SLOW_PING} & echo done");
+        let mut spec = RunSpec::new(vec!["cmd".into(), "/c".into(), script]);
+        spec.timeout = Duration::from_secs(30);
+        let started = Instant::now();
+        let result = run(&spec).expect("runs");
+        assert!(result.timed_out);
+        assert!(result.stdout.contains("done"));
+        assert!(started.elapsed() < TEST_TIMEOUT_SLACK);
     }
 }
