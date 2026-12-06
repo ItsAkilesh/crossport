@@ -1,7 +1,7 @@
 # File: .github/workflows/ci.yml
 # Purpose: Build and run corpus cases on Linux and Windows in parallel jobs, then diff the results
 # Author: Akilesh
-# Date: 2026-12-04
+# Date: 2026-12-05
 #
 # Job graph (the Windows work that needs no Linux output starts at once):
 #   lint-test ----------------------------------------------\
@@ -26,6 +26,10 @@ on:
         default: ""
       apps:
         description: "Corpus apps to run (space separated); empty runs all"
+        required: false
+        default: ""
+      windows_image:
+        description: "Runner image for the translated Windows job; empty uses windows-2022"
         required: false
         default: ""
 
@@ -204,7 +208,7 @@ jobs:
 
   windows-translate:
     needs: corpus
-    runs-on: windows-2022
+    runs-on: ${{ inputs.windows_image || 'windows-2022' }}
     timeout-minutes: 45
     defaults:
       run:
