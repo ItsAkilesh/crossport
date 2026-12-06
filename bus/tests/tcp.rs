@@ -1,7 +1,7 @@
 // File: bus/tests/tcp.rs
 // Purpose: End-to-end test of the daemon over real loopback TCP: nonce, handshake, Hello, names and a call between two clients
 // Author: Akilesh
-// Date: 2026-11-09
+// Date: 2026-12-05
 
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -15,6 +15,10 @@ use crossport_bus::message::{
     encode, total_length, Body, Fields, Message, FIXED_HEADER, METHOD_CALL, METHOD_RETURN,
 };
 use crossport_bus::server::{run, Config};
+
+/// Short, so a client that is still dropped when this has passed shows within the test.
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_millis(300);
+const IDLE_PAST_HANDSHAKE: Duration = Duration::from_secs(1);
 
 struct Daemon {
     port: u16,
@@ -30,6 +34,7 @@ fn start(label: &str) -> Daemon {
         advertised_nonce_file: None,
         address_file: None,
         idle_exit: Some(Duration::from_secs(2)),
+        handshake_timeout: HANDSHAKE_TIMEOUT,
         verbose: false,
     };
     let (sender, receiver) = mpsc::channel();
@@ -180,6 +185,14 @@ fn two_clients_say_hello_take_a_name_and_call_each_other_over_tcp() {
         caller.reply_to(call_serial).string_argument(0).as_deref(),
         Some("pong")
     );
+}
+
+#[test]
+fn a_connected_client_that_stays_quiet_is_not_dropped_when_the_handshake_time_runs_out() {
+    let daemon = start("quiet");
+    let mut client = connect(&daemon);
+    thread::sleep(IDLE_PAST_HANDSHAKE);
+    assert!(client.hello().starts_with(':'));
 }
 
 #[test]

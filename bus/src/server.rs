@@ -1,7 +1,7 @@
 // File: bus/src/server.rs
 // Purpose: The transport: listen on loopback TCP behind a nonce, run each connection's reader and writer, and exit when idle
 // Author: Akilesh
-// Date: 2026-11-09
+// Date: 2026-12-05
 
 use std::collections::hash_map::RandomState;
 use std::fs::{self, File};
@@ -21,7 +21,7 @@ use crate::message::{total_length, Message, FIXED_HEADER};
 
 const NONCE_BYTES: usize = 16;
 /// A client that does not finish the nonce and handshake in this long is dropped.
-const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+pub const DEFAULT_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_CONNECTIONS: usize = 256;
 /// Messages waiting for a slow client; past this the client is disconnected, as a real bus does.
 const OUTGOING_QUEUE: usize = 1024;
@@ -35,6 +35,8 @@ pub struct Config {
     pub address_file: Option<PathBuf>,
     /// Exit when no client has been connected for this long (and after the same time if none ever connects).
     pub idle_exit: Option<Duration>,
+    /// How long a new client has to finish the nonce and the handshake; it does not limit a client that is connected.
+    pub handshake_timeout: Duration,
     pub verbose: bool,
 }
 
@@ -135,8 +137,9 @@ fn serve(
     nonce: [u8; NONCE_BYTES],
     guid: &str,
     verbose: bool,
+    handshake_timeout: Duration,
 ) -> io::Result<()> {
-    stream.set_read_timeout(Some(HANDSHAKE_TIMEOUT))?;
+    stream.set_read_timeout(Some(handshake_timeout))?;
     stream.set_nodelay(true)?;
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut writer = stream.try_clone()?;
@@ -151,6 +154,9 @@ fn serve(
     if !auth::handshake(&mut reader, &mut writer, guid)? {
         return Ok(());
     }
+    // The reader is a clone of the socket; Windows does not carry the original's change of timeout over to it, so a
+    // client that went quiet after the handshake would be dropped when the handshake time ran out.
+    reader.get_ref().set_read_timeout(None)?;
     stream.set_read_timeout(None)?;
     let (sender, receiver) = sync_channel(OUTGOING_QUEUE);
     let id = bus
@@ -217,14 +223,17 @@ pub fn run(config: &Config, announce: impl FnOnce(&str)) -> io::Result<()> {
                     continue;
                 }
                 live.fetch_add(1, Ordering::SeqCst);
-                let (bus, live, guid, verbose) = (
+                let (bus, live, guid, verbose, handshake_timeout) = (
                     Arc::clone(&bus),
                     Arc::clone(&live),
                     guid.clone(),
                     config.verbose,
+                    config.handshake_timeout,
                 );
                 thread::spawn(move || {
-                    if let Err(error) = serve(stream, &bus, nonce, &guid, verbose) {
+                    if let Err(error) =
+                        serve(stream, &bus, nonce, &guid, verbose, handshake_timeout)
+                    {
                         if verbose {
                             eprintln!("crossport-bus: a connection ended: {error}");
                         }

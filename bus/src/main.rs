@@ -1,14 +1,14 @@
 // File: bus/src/main.rs
 // Purpose: The crossport-bus command line: start the session bus, print its address, and serve until idle
 // Author: Akilesh
-// Date: 2026-11-09
+// Date: 2026-12-05
 
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use crossport_bus::server::{run, Config};
+use crossport_bus::server::{run, Config, DEFAULT_HANDSHAKE_TIMEOUT};
 
 const USAGE: &str = "usage: crossport-bus --nonce-file <path> [--advertise-nonce-file <path as clients see it>]\n\
                      \x20                    [--address-file <path>] [--idle-exit <seconds>] [--verbose]\n\
@@ -21,6 +21,7 @@ fn parse(arguments: &[String]) -> Result<Config, String> {
         advertised_nonce_file: None,
         address_file: None,
         idle_exit: None,
+        handshake_timeout: DEFAULT_HANDSHAKE_TIMEOUT,
         verbose: false,
     };
     let mut remaining = arguments.iter();
