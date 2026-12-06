@@ -2,7 +2,7 @@
   File: README.md
   Purpose: The single guide to Crossport: why it exists, how it works, what is built, how to install and use it, and how to run the harness.
   Author: Akilesh
-  Date: 2026-12-02
+  Date: 2026-12-06
 -->
 
 <h1 align="center">
@@ -233,7 +233,8 @@ tools and SDL2, Vulkan and OpenGL programs are the ones to try.
 ### What you need
 
 To run a converted app: Windows 10 or 11, 64-bit. The converted folder is self-contained (no Visual C++
-redistributable, no Linux layer). Graphics programs also need the matching driver: a Vulkan driver (installed
+redistributable, no Linux layer). Programs that call `fork` need Windows 11 or Windows Server 2025:
+clones crash on Windows Server 2022, and Windows 10 has not been tested. Graphics programs also need the matching driver: a Vulkan driver (installed
 with most GPU drivers) for Vulkan, and an OpenGL driver for OpenGL and EGL. See
 [Graphics programs](#graphics-programs).
 

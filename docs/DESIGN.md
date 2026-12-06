@@ -2,7 +2,7 @@
   File: docs/DESIGN.md
   Purpose: Technical design for the Crossport ELF-to-PE static translator
   Author: Akilesh
-  Date: 2026-12-04
+  Date: 2026-12-06
 -->
 
 # Crossport Design
@@ -146,7 +146,10 @@ everywhere (1000) and the peer's pid when `SIO_AF_UNIX_GETPEERPID` exists. `unix
   `CreatePipe` fails in a clone once the parent has used it (a cached device handle is not inherited), so a clone
   builds pipes from uniquely named pipe instances, and the service thread is created without `DLL_THREAD_ATTACH`
   notifications, which crash in user32 and imm32. `vfork` is `fork`. `fork` tests all of this (wait status,
-  copied memory, pipes, fork then exec with redirection, several children, a child that forks and execs).
+  copied memory, pipes, fork then exec with redirection, several children, a child that forks and execs). Where it runs:
+  `fork` passes on Windows 11 and on the GitHub `windows-2025` image (Windows Server 2025). On the `windows-2022`
+  image (Windows Server 2022, build 20348) every clone crashes at startup with an access violation in ntdll, so CI
+  runs the translated job on `windows-2025`. Windows 10 shares that code base and has not been tested.
   Sockets in a clone (found by running `rsync`, which forks a receiver that talks to its parent over a socket pair):
   Winsock's tables are stale there, so a call on an inherited socket fails with `WSAENOTSOCK` and new sockets cannot be
   created. A clone therefore does socket I/O through `ReadFile` and `WriteFile` on the same handle, each with an
