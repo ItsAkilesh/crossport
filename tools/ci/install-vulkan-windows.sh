@@ -2,12 +2,13 @@
 # File: tools/ci/install-vulkan-windows.sh
 # Purpose: Give a hosted Windows runner a Vulkan loader (built from pinned Khronos sources) and a software driver (Mesa lavapipe)
 # Author: Akilesh
-# Date: 2026-10-29
+# Date: 2026-12-06
 #
 # Usage: tools/ci/install-vulkan-windows.sh
 # Builds vulkan-1.dll from the Khronos Vulkan-Loader at a pinned commit, downloads the pinned,
 # checksum-verified Mesa package for lavapipe, registers lavapipe where the loader looks for drivers, and
 # adds the loader to the workflow PATH. Hosted runners have no GPU, and CPU rendering is deterministic.
+# CMake picks the newest Visual Studio on the image, so the script works on windows-2022 and windows-2025.
 # The vendor installer is not used: it is a GUI installer and hangs on a headless runner.
 
 set -euo pipefail
@@ -42,7 +43,7 @@ checkout Vulkan-Headers "$HEADERS_COMMIT" "$work/headers"
 checkout Vulkan-Loader "$LOADER_COMMIT" "$work/loader"
 cmake -S "$work/headers" -B "$work/headers-build" -DCMAKE_INSTALL_PREFIX="$work/headers-install" > /dev/null
 cmake --build "$work/headers-build" --target install --config Release > /dev/null
-cmake -S "$work/loader" -B "$work/loader-build" -G "Visual Studio 17 2022" -A x64 -DUPDATE_DEPS=OFF \
+cmake -S "$work/loader" -B "$work/loader-build" -A x64 -DUPDATE_DEPS=OFF \
   -DBUILD_TESTS=OFF -DVULKAN_HEADERS_INSTALL_DIR="$work/headers-install" > /dev/null
 cmake --build "$work/loader-build" --config Release > /dev/null
 loader="$(find "$work/loader-build" -name vulkan-1.dll | head -n 1)"
